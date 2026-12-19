@@ -67,6 +67,13 @@ for kept in (
     "bin/tirith",
     "facts.json",
     "environments/notes.txt",
+    ".local/share/uv/tools/tirith/bin/tirith",
+    "home/notes.txt",
+    "memories/2026-12.md",
+    "cron/jobs.json",
+    "models_dev_cache.json",
+    "SOUL.md",
+    "uv/notes.txt",
 ):
     assert backed_up(kept), kept
 

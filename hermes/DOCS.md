@@ -100,8 +100,11 @@ state file that points at them (`installs/*/environments`, `installs/*/facts.jso
 cold: Hermes stops while the backup runs.
 
 After a restore, the first start seeds the uv cache again from the image and uses the dependency
-environment built into the image, so it takes a few minutes longer than a normal start. Sessions,
-skills, plugins, settings and keys come back from the backup.
+environment built into the image. The log then shows `install out of sync (venv: out of sync with
+uv.lock)` at every start; it is a notice and does not stop Hermes. The files of your sessions,
+skills, plugins, settings and keys come back from the backup. Python packages that were added after
+the installation (optional provider extras, plugin dependencies) are not in the backup: they are
+installed again when they are needed, which needs network access.
 
 A restored add-on starts with the options stored in the backup, including the dashboard password,
 the Gateway API key and the webhook secret. After restoring a backup on another machine, change

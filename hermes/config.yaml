@@ -43,10 +43,11 @@ backup_exclude:
   # uv's download cache (about 0.9 GiB after long use). The first start seeds it
   # again from the image.
   - "**/cache/uv"
-  # The dependency environments of an install generation (about 1.8 GiB) and the
+  # The dependency environments of an install generation (about 1.7 GiB) and the
   # state file that points at them. Without both, the start uses the environment
-  # built into the image; with only the state file left, the first start logs
-  # "dependency refresh failed" before it falls back.
+  # built into the image ("dependency environment: base") and prints an
+  # "install out of sync" notice; with only the state file left, the first start
+  # logs "dependency refresh failed" before it falls back.
   - "**/installs/*/environments"
   - "**/installs/*/facts.json"
 ports:
