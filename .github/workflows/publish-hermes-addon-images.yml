@@ -54,6 +54,7 @@ jobs:
           python3 test/test-scoped-prompt-gc.py
           python3 test/test-scoped-prompt-gc-patch.py
           python3 test/test-image-boot-probe.py
+          python3 test/test-upgrade-hooks.py
           node test/test-ingress-shim.mjs
           node test/test-ingress-shim-ws.mjs
           node test/test-ingress-shim-route.mjs

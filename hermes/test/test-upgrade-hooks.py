@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Exercise hook HTTP/cookie/report behavior without a database or dependencies."""
+import http.server
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+
+ADDON = Path(__file__).resolve().parents[1]
+
+
+class UpgradeHooks(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        for name in ("data/secrets", "home", "state", "reports"):
+            (self.root / name).mkdir(parents=True)
+        (self.root / "data/options.json").write_text(json.dumps({"dashboard_username": "synthetic-user"}))
+        for name in ("dashboard_password", "api_server_key", "webhook_secret", "basic_auth_secret"):
+            (self.root / "data/secrets" / name).write_text("synthetic-private-" + name)
+        self.sessions = {}
+        self.cookie_valid = True
+        owner = self
+
+        class API(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def reply(self, code, body, cookie=False):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                if cookie:
+                    self.send_header("Set-Cookie", "woow_session=synthetic-cookie; Path=/; HttpOnly")
+                self.end_headers()
+                self.wfile.write(json.dumps(body).encode())
+
+            def authenticated(self):
+                return owner.cookie_valid and self.headers.get("Cookie") == "woow_session=synthetic-cookie"
+
+            def do_GET(self):
+                if self.path == "/api/auth/providers":
+                    return self.reply(200, {"providers": [{"name": "basic", "supports_password": True}]})
+                if not self.authenticated():
+                    return self.reply(401, {"detail": "Unauthorized"})
+                if self.path == "/api/auth/me":
+                    return self.reply(200, {"user_id": "synthetic-user"})
+                if self.path == "/api/health":
+                    return self.reply(200, {"ok": True, "version": "0.23.6",
+                                            "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141"})
+                sid = self.path.split("/")[3].split("?")[0]
+                row = owner.sessions.get(sid)
+                self.reply(200 if row else 404, row or {"detail": "Not found"})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/auth/password-login":
+                    valid = body.get("provider") == "basic" and body.get("password") == "synthetic-private-dashboard_password"
+                    return self.reply(200 if valid else 422, {"ok": valid}, cookie=valid)
+                if self.path == "/api/sessions/import" and self.authenticated():
+                    for row in body["sessions"]:
+                        owner.sessions[row["id"]] = row
+                    return self.reply(200, {"ok": True})
+                self.reply(401, {"detail": "Unauthorized"})
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), API)
+        self.thread = threading.Thread(target=self.server.serve_forever)
+        self.thread.start()
+        self.addCleanup(self.stop_server)
+
+    def stop_server(self):
+        self.server.shutdown()
+        self.thread.join(timeout=5)
+        self.server.server_close()
+        self.assertFalse(self.thread.is_alive())
+
+    def hook(self, phase):
+        env = dict(os.environ, ADDON_URL=f"http://127.0.0.1:{self.server.server_port}",
+                   REPORT_DIR=str(self.root / "reports"), HOOK_STATE_DIR=str(self.root / "state"),
+                   DATA_DIR_DATA=str(self.root / "data"), DATA_DIR_ADDON_CONFIG=str(self.root / "home"),
+                   PYTHONDONTWRITEBYTECODE="1")
+        result = subprocess.run([sys.executable, str(ADDON / "upgrade-check" / phase)], env=env,
+                                text=True, capture_output=True, timeout=10)
+        report = json.loads((self.root / "reports" / (phase + ".json")).read_text())
+        self.assertEqual(result.stdout + result.stderr, "")
+        self.assertNotIn("synthetic-private", json.dumps(report))
+        self.assertNotIn("synthetic-cookie", json.dumps(report))
+        return result.returncode, report
+
+    def test_seed_and_verify_reuse_the_saved_session(self):
+        self.assertEqual(self.hook("seed")[0], 0)
+        self.assertEqual(self.hook("verify")[0], 0)
+        self.assertTrue(self.sessions)
+
+    def test_rejected_old_cookie_fails_without_signing_in_again(self):
+        self.assertEqual(self.hook("seed")[0], 0)
+        self.cookie_valid = False
+        code, report = self.hook("verify")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["checks"][-1]["detail"], "HTTPError")
+
+    def test_changed_bootstrap_identity_is_reported(self):
+        self.assertEqual(self.hook("seed")[0], 0)
+        (self.root / "data/secrets/api_server_key").write_text("changed-synthetic-value")
+        code, report = self.hook("verify")
+        self.assertEqual(code, 1)
+        self.assertIn({"name": "identity api_server_key", "result": "fail"}, report["checks"])
+
+    def test_missing_history_is_reported(self):
+        self.assertEqual(self.hook("seed")[0], 0)
+        self.sessions.clear()
+        self.assertEqual(self.hook("verify")[0], 1)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

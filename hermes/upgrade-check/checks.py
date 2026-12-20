@@ -49,7 +49,10 @@ def run(phase):
         if phase == "seed":
             options = json.loads((data / "options.json").read_text())
             password = (data / "secrets/dashboard_password").read_text()
-            api("/auth/password-login", {"username": options.get("dashboard_username", "admin"), "password": password})
+            providers = [p for p in api("/api/auth/providers")["providers"] if p.get("supports_password")]
+            check("password login provider", len(providers) == 1)
+            api("/auth/password-login", {"provider": providers[0]["name"],
+                                         "username": options.get("dashboard_username", "admin"), "password": password})
             check("dashboard login", bool(api("/api/auth/me")))
             marker = "woow-upgrade-" + uuid.uuid4().hex
             sid = marker
