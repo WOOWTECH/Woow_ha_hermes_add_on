@@ -4,6 +4,19 @@
 
 儀表板與聊天終端機放進 HA 側邊欄，功能與區網 port 完全一致；OpenAI 相容 API 與 Webhook 開在區網 port，可由同一台 HA 上的 Cloudflared add-on 建立 HTTPS 對外網址。
 
+## 升級至 0.1.17（Hermes 0.23.6）
+
+更新前先做 Home Assistant 附加元件冷備份，保留 0.1.16 映像版本。
+新核心啟動時會更新儲存格式；回復時要一起還原升級前備份及舊版映像，
+不要讓舊版直接開啟已升級的資料。更新後核對側欄及 LAN 登入、既有對話、
+模型與 MCP 設定；`/api/health` 應回報 `ok: true`、`version: 0.23.6` 及
+commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`。
+
+保留原有插件 checkout 與配對身分，不要強制重裝。Agent Connect 的舊裝置
+恢復、通知能力、裝置註冊及手機實收需在負責人指定的 HA 實機分別驗收。
+原生 CI 的候選映像與升級資料檢查不代表手機已收到通知。完整步驟及測試
+範圍見 [DOCS](DOCS.md#upgrading-to-add-on-0117--hermes-0236)。
+
 ## 安裝
 
 在 **設定 → 附加元件 → 附加元件商店 → 右上角 ⋮ → 儲存庫** 加入：

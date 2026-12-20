@@ -116,6 +116,40 @@ Home Assistant cannot limit an add-on's memory. Hermes with a browser session ca
 the log warns when less than 4 GiB is available at start.
 
 
+## Upgrading to add-on 0.1.17 / Hermes 0.23.6
+
+Use Home Assistant's normal add-on **Update** action after the Stable Release
+reaches the Store. Take a cold add-on backup first and keep the previous image
+version with it. Hermes upgrades its storage schema on startup; to roll back,
+restore the pre-upgrade backup together with add-on 0.1.16. Do not start the old
+image against data already opened by the new version.
+
+After startup, check Dashboard sign-in through both HA Ingress and the LAN
+port, then inspect `/api/health`: it must report `ok: true`, `version: 0.23.6`
+and commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`. Verify saved model/MCP
+settings and an existing conversation before creating a new conversation.
+Hermes 0.23.6 moves session storage behind its persistence interface; the
+add-on's scoped prompt-cleanup patch follows that implementation and is
+checked against the actual candidate image.
+
+Keep existing Paseo/Omnigent checkouts, credentials and pairing data under
+`/opt/data`. Follow the in-place plugin update instructions below if a plugin
+update is needed; do not force reinstall to address a core upgrade. The
+reviewed host adapter stays at `7b9c88d032672f688c88df222e384ce3bc1af2f2`.
+On the rollout owner's selected HA instance, verify Agent Connect recovers its
+existing identity, advertises the expected notification capability, accepts
+device registration, and can send a notification. Record server acceptance
+separately from a notification actually received on an authorized phone.
+Mobile permission or phone testing still pending is not completed acceptance.
+
+The native PR checks build an unpublished candidate and compare it to the
+latest Stable Release using the Store mock Supervisor. Upgrade hooks verify
+synthetic history, a saved Dashboard session, bootstrap secrets, options and
+persistent file fixtures. These checks do not establish live HA Ingress,
+external account pairing or mobile delivery. The rollout owner selects the HA
+test instance and handles live acceptance, merge, publication and Store sync.
+Generated Store files must come from the normal release/sync flow.
+
 ## Upgrading to add-on 0.1.10 / Hermes 0.22.5
 
 The data mount, add-on options, ports and dashboard credentials are preserved.

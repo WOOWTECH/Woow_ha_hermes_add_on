@@ -6,7 +6,7 @@ connection, credentials or model is used.
 """
 import argparse
 import asyncio
-import importlib.util
+import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -17,7 +17,7 @@ args = parser.parse_args()
 sys.path.insert(0, str(args.root))
 
 from hermes_cli.dashboard_auth import login_page
-from tools.mcp_dashboard_oauth import DashboardOAuthFlow
+from tools.mcp.dashboard_oauth import DashboardOAuthFlow
 
 prefix = "/api/hassio_ingress/" + "a" * 32
 original = login_page.list_session_providers
@@ -48,10 +48,16 @@ else:
     raise AssertionError("OAuth state mismatch was accepted")
 flow.deliver_callback(code="test-code", state="test-state", error=None, iss="https://issuer.invalid")
 assert asyncio.run(flow.wait_for_callback(timeout=1)) == ("test-code", "test-state", "https://issuer.invalid")
-source = (args.root / "tools/mcp_oauth.py").read_text()
+source = (args.root / "tools/mcp/oauth.py").read_text()
 assert "_authorization_code_result(*await dashboard_flow.wait_for_callback())" in source
 # Approval gate behavior is separately exercised by test-approval-gate.py inside
 # both the candidate and published image; this verifies its current shared path.
-source = (args.root / "tools/approval.py").read_text()
+source = (args.root / "approval/gate.py").read_text()
 assert "def _presence(" in source and "_NOTIFIER_BLIND_APPROVAL_PLATFORMS" in source
-print("upstream v0.22.5 HA login, OAuth state/issuer and approval contracts: ok")
+stamp = json.loads((args.root / "install-stamp.json").read_text())
+assert stamp["baseVersion"] == "0.23.6", "upstream image version differs from the reviewed release"
+assert stamp["commit"] == "a6d60eda2aa6d0bf59189a79647ca8e35600a141", "upstream image commit differs from the tag"
+from hermes_cli.version_info import get_version_info
+info = get_version_info()
+assert info.base_version == "0.23.6" and info.commit == stamp["commit"]
+print("upstream v0.23.6 image provenance, HA login, OAuth state/issuer and approval contracts: ok")

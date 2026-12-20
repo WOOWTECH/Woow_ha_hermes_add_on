@@ -1,3 +1,11 @@
+## 0.1.17
+
+- Upgrade Hermes core from 0.22.5 to stable **0.23.6**, commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`, pinned to upstream index digest `sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`. The amd64 image manifest is `sha256:1baa7699ef3578af3292b740558f413459adb486b546192367da782877e7d547`. Build-time checks verify the image's install stamp and runtime version against that commit.
+- Port session-scoped prompt cleanup to the new SQLite storage implementation. Keep retirement fences, transaction rollback, delegate and conversation lineage behavior, shared prompts and tool-name references. Unknown or partially patched sources fail the build.
+- Follow upstream's canonical MCP OAuth and approval module paths; retain issuer/state validation, unattended denial, Supervisor-token isolation, restored-volume ownership repair, Ingress handling and the reviewed Paseo host adapter.
+- Add Store upgrade hooks that import synthetic history on the latest Stable image and verify it on the candidate, together with the existing Dashboard cookie, bootstrap secrets, Supervisor options and persistent skill/memory/plugin-data fixtures. Candidate CI also exercises the real 0.23.6 storage schema and transactions.
+- Take a Home Assistant cold backup before upgrading; rollback requires restoring that backup with the prior add-on image after storage migrations. Keep existing plugin checkouts and their data; plugin updates, actual pairing continuity, model replies and mobile notification delivery require separate acceptance on the rollout owner's selected HA instance. See DOCS. This release does not install or replace optional plugins.
+
 ## 0.1.16
 
 - Backups no longer carry what the add-on can get back by itself: uv's download cache (`cache/uv`), the dependency environments of an install generation (`installs/*/environments`) and the state file that points at them (`installs/*/facts.json`). A backup of a long-used add-on dropped from 1,118 MB to 34.5 MB in a test on 2026-12-19; the PaaS restore reader refuses add-on backups that inflate past 1 GiB, so the old size could not be imported there.

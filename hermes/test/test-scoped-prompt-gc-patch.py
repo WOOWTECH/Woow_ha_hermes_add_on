@@ -66,13 +66,15 @@ class PatchTests(unittest.TestCase):
     def test_reviewed_full_file_apply_check_idempotence_and_drift(self):
         if self.source_dir is None:
             self.skipTest("full source pins verified by image build or --source-dir")
-        files = [p for p in self.source_dir.iterdir() if p.name in patcher.SPECS]
+        storage = self.source_dir / patcher.STORAGE_SOURCE
+        files = [storage] if storage.is_file() else [self.source_dir / name for name in patcher.SPECS if (self.source_dir / name).is_file()]
         self.assertTrue(files)
         for source in files:
             with self.subTest(source=source.name):
                 directory = self.root / source.stem
                 directory.mkdir()
-                target = directory / source.name
+                target = directory / source.relative_to(self.source_dir)
+                target.parent.mkdir(parents=True, exist_ok=True)
                 original = source.read_bytes()
                 target.write_bytes(original)
                 with self.assertRaises(ValueError):

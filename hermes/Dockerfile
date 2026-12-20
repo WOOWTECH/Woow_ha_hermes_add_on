@@ -6,7 +6,7 @@
 #
 # The ARG is deliberately not called BUILD_FROM: the Supervisor overrides
 # BUILD_FROM with its own base image when it builds a local add-on.
-ARG HERMES_BASE=docker.io/nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d
+ARG HERMES_BASE=docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
 FROM ${HERMES_BASE}
 USER root
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -38,7 +38,7 @@ RUN curl -fsSL --retry 5 -o /usr/local/bin/officecli \
  && chmod 0755 /usr/local/bin/officecli \
  && DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true officecli --version
 
-# v0.22.5 carries RFC 9207 issuer through the native dashboard OAuth flow.
+# v0.23.6 carries RFC 9207 issuer through the native dashboard OAuth flow.
 # Keep the upstream SDK issuer validation; do not reapply the old permissive override.
 
 # Use the upstream package manager's hash-checked browser CLI pin. Its sealed
