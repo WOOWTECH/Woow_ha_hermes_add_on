@@ -125,6 +125,26 @@ jobs:
             --entrypoint /opt/hermes/.venv/bin/python \
             ha-hermes-candidate:smoke /t/test-restore-ownership.py
 
+      - name: Check published 0.1.17 and candidate launcher paths
+        env:
+          RELEASED_HA_IMAGE: ghcr.io/woowtech/woow-ha-hermes-amd64@sha256:8d0417b8884084294244037ea21f7ee73ff897721c0508c367ea0fc7ab7fe914
+        run: |
+          docker pull "$RELEASED_HA_IMAGE"
+          for mode in released candidate; do
+            if [ "$mode" = released ]; then
+              image="$RELEASED_HA_IMAGE"; args="--expect-legacy --expected-version 0.1.17"
+            else
+              image=ha-hermes-candidate:smoke; args="--expected-version candidate"
+            fi
+            docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+              --user 10000:10000 --memory 768m --cpus 1 --pids-limit 96 \
+              --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 \
+              -e PYTHONDONTWRITEBYTECODE=1 -e HERMES_HOME=/tmp/launcher-home \
+              -e HOME=/tmp/launcher-home -e PYTHONPYCACHEPREFIX=/tmp/launcher-cache \
+              -v "${PWD}/hermes/test:/t:ro" --entrypoint /opt/hermes/.venv/bin/python \
+              "$image" /t/test-paseo-launcher-image.py $args
+          done
+
   # Upgrade comparison (pipeline #89): rules, inputs and re-runs are in the
   # Store README, "升版比對與 `upgrade-notes.yaml`".
   # The candidate and the published image are both built without a layer cache,
@@ -230,6 +250,19 @@ jobs:
             echo "::error::ghcr.io/woowtech/woow-ha-hermes-amd64:${VERSION} is not publicly pullable. Make the package public (GitHub > Packages > woow-ha-hermes-amd64 > Package settings > Change visibility), then re-run this workflow."
             exit 1
           fi
+
+      - name: Check launcher paths in the published image
+        if: steps.released.outputs.done != 'true'
+        env:
+          VERSION: ${{ steps.addon.outputs.version }}
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --user 10000:10000 --memory 768m --cpus 1 --pids-limit 96 \
+            --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 \
+            -e PYTHONDONTWRITEBYTECODE=1 -e HERMES_HOME=/tmp/launcher-home \
+            -e HOME=/tmp/launcher-home -e PYTHONPYCACHEPREFIX=/tmp/launcher-cache \
+            -v "${PWD}/hermes/test:/t:ro" --entrypoint /opt/hermes/.venv/bin/python \
+            "ghcr.io/woowtech/woow-ha-hermes-amd64:${VERSION}" /t/test-paseo-launcher-image.py --expected-version "$VERSION"
 
   release:
     name: Release
