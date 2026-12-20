@@ -5,6 +5,7 @@ Use only synthetic temporary data; --unpatched is a negative control on the
 pristine upstream image. No model, network, plugin or account is needed.
 """
 import hashlib
+from contextlib import closing
 import importlib.util
 import json
 import os
@@ -47,16 +48,20 @@ class StorageDeletion(unittest.TestCase):
 
     def add(self, sid, prompt=None, **kwargs):
         self.sessions.create_session(self.db, session_id=sid, source="cli", system_prompt=prompt, **kwargs)
+        # Native construction does its own global prompt housekeeping. Seed
+        # this deletion-only control AFTER that unrelated setup operation.
+        self.assertEqual(self.prompt("unrelated-orphan"), self.orphan)
         return hashlib.sha256(prompt.encode()).hexdigest() if prompt else None
 
     def rows(self, table):
-        with sqlite3.connect(self.db.db_path) as conn:
+        with closing(sqlite3.connect(self.db.db_path)) as conn:
             return conn.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
 
     def hashes(self):
         return {row[0] for row in self.rows("system_prompts")}
 
     def delete(self, sid, batch=False, **kwargs):
+        self.assertIn(self.orphan, self.hashes(), "orphan must exist immediately before deletion")
         fn = self.sessions.delete_sessions if batch else self.sessions.delete_session
         return fn(self.db, [sid] if batch else sid, media_root=str(self.root / "media"), **kwargs)
 
