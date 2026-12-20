@@ -47,12 +47,15 @@ def main():
     for name, digest in HOST.items():
         assert hashlib.sha256((Path("/opt/hermes-paseo-dashboard-control") / name).read_bytes()).hexdigest() == digest
     checks = {"installed_canonical_hashes": True, "uid10000": True, "tokens_absent": True}
-    # Validate the real interpreter/module before exercising the broken legacy
-    # adapter. Its CLI error formatting/exit code is not a forwarding contract.
-    PHASE = "native-bundled-control"
-    native = invoke("/opt/hermes/libexec/hermes", ["--run-module", "json.tool", "--sort-keys", "--compact"], payload='{"b":2,"a":1}\n')
+    # Use the interpreter the canonical adapter actually execs. The bundled
+    # launcher is a separate entrypoint with a different module contract.
+    PHASE = "interpreter-module-control"
+    native = invoke("/opt/hermes/.venv/bin/python", ["-P", "-m", "json.tool", "--sort-keys", "--compact"], payload='{"b":2,"a":1}\n')
+    print(json.dumps({"probe": PHASE, "exit_code": native.returncode,
+                      "expected_output": native.stdout.strip() == '{"a":1,"b":2}',
+                      "traceback": "Traceback (most recent call last)" in native.stderr}, sort_keys=True), flush=True)
     assert native.returncode == 0 and native.stdout.strip() == '{"a":1,"b":2}'
-    checks["native_bundled_module_control"] = True
+    checks["interpreter_module_control"] = True
     rows = []
     for path in PATHS:
         PHASE = path + ":run-module"
