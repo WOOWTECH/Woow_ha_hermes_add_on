@@ -17,6 +17,13 @@ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`。
 原生 CI 的候選映像與升級資料檢查不代表手機已收到通知。完整步驟及測試
 範圍見 [DOCS](DOCS.md#upgrading-to-add-on-0117--hermes-0236)。
 
+官方 Hermes Mobile 使用 `hermes-mobile-app-connector`，與 Paseo/Smart 推播協定不同。
+現行官方目錄對 0.23.6+ 標為預設，但是否安裝仍取決於實際下載的目錄、lazy-install
+政策及先前停用／移除狀態。附加元件的 `9120` 已供 HA Ingress 使用，不能直接套用
+上游 Webapp 的 `9120` 啟動命令。此次不新增登入身分、裝置權限、配對或監聽埠；
+官方手機的路由、`deliver: push`、既有配對保存與手機實收驗收見
+[DOCS](DOCS.md#official-hermes-mobile-notifications-0236-acceptance)。
+
 ## 安裝
 
 在 **設定 → 附加元件 → 附加元件商店 → 右上角 ⋮ → 儲存庫** 加入：

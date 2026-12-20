@@ -98,5 +98,9 @@ def run(phase):
         # The exception type is enough to distinguish infrastructure/API errors;
         # raw errors can include sensitive URLs or response content.
         results.append({"name": "hook completed", "result": "fail", "detail": type(error).__name__})
-    (report_dir / (phase + ".json")).write_text(json.dumps({"checks": results}) + "\n")
+    report = report_dir / (phase + ".json")
+    report.write_text(json.dumps({"checks": results}) + "\n")
+    # Reports contain only check names/results and must be readable by the host
+    # runner; cookies and private hook state keep the restrictive umask above.
+    report.chmod(0o644)
     raise SystemExit(1 if any(check["result"] == "fail" for check in results) else 0)

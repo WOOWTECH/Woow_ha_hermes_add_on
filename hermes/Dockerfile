@@ -90,7 +90,8 @@ RUN chmod 0755 /etc/cont-init.d/00-woow-options /etc/cont-init.d/020-woow-provis
 # The non-secret settings the podman unit set, minus the ones upstream no longer
 # reads (HERMES_DASHBOARD_INSECURE, HERMES_DASHBOARD_TUI) and the UID-1000 remap
 # (no migrated data, so the image's own UID 10000 and HERMES_TUI_DIR are kept).
-ENV HERMES_DASHBOARD=1 \
+ENV HERMES_GATEWAY_BOOTSTRAP_STATE=running \
+    HERMES_DASHBOARD=1 \
     HERMES_DASHBOARD_HOST=0.0.0.0 \
     HERMES_DASHBOARD_PORT=9119 \
     API_SERVER_ENABLED=true \

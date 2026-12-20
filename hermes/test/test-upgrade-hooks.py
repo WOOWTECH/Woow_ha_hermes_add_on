@@ -87,7 +87,9 @@ class UpgradeHooks(unittest.TestCase):
                    PYTHONDONTWRITEBYTECODE="1")
         result = subprocess.run([sys.executable, str(ADDON / "upgrade-check" / phase)], env=env,
                                 text=True, capture_output=True, timeout=10)
-        report = json.loads((self.root / "reports" / (phase + ".json")).read_text())
+        report_path = self.root / "reports" / (phase + ".json")
+        report = json.loads(report_path.read_text())
+        self.assertEqual(report_path.stat().st_mode & 0o777, 0o644)
         self.assertEqual(result.stdout + result.stderr, "")
         self.assertNotIn("synthetic-private", json.dumps(report))
         self.assertNotIn("synthetic-cookie", json.dumps(report))

@@ -188,6 +188,51 @@ issuer but returns another must correct its OAuth metadata or callback, then
 be reconnected. The old permissive issuer override is not reapplied.
 
 
+## Official Hermes Mobile notifications (0.23.6 acceptance)
+
+The [official Mobile guide](https://hermesagent.com/docs/user-guide/mobile)
+and [current official catalog](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/hermes-mobile-app-connector.yaml)
+describe `hermes-mobile-app-connector` as a default plugin for Hermes 0.23.6+.
+The audited catalog entry selects official plugin `2.0.4` at
+`104633dfa7e0f3a8e9fe20462ddc7dd3f16c0060`. Default installation depends on
+the fetched catalog, lazy-install policy, network access and prior disable or
+removal. The frozen core 0.23.6 source catalog itself lacks this entry; do not
+infer installation from the core version alone. Check installed/enabled state.
+The add-on adds no install override, account, device grant or automatic pairing.
+
+This is separate from Paseo/Agent Connect and Smart's `woowtechPush` protocol.
+The connector provides authenticated pairing routes under
+`/api/plugins/hermes-mobile-app-connector/` and a send-only `push` platform for
+routine/cron and webhook `deliver: push`. Its previews remain encrypted end to
+end, with a content-free fallback if preview encryption is unavailable.
+See the [pinned connector contract](https://github.com/NousResearch/hermes-official-plugins/blob/104633dfa7e0f3a8e9fe20462ddc7dd3f16c0060/hermes-mobile-app-connector/openapi.yaml).
+
+| Existing add-on entrance | Connector route assessment |
+| --- | --- |
+| Dashboard `9119` | Native authenticated plugin routes can mount here when installed/enabled. |
+| HA Ingress `9120` | nginx forwards `/api/` to that Dashboard; HA's own session/ACL is also required. A phone cannot use an Ingress URL as an unauthenticated tunnel. |
+| Gateway API `8642` / webhook `8644` | These are separate APIs, not replacements for the Mobile connector's Dashboard connection. |
+
+Upstream's separate **Webapp** defaults to port `9120`, but is off unless
+configured. That port already belongs to HA Ingress in this add-on. Do not
+apply the generic Mobile guide's `webapp --port 9120` command inside this
+container. Full Mobile/Webapp sign-in and native connection acceptance remains
+pending the rollout owner's selected HA instance and app confirmation. This
+upgrade does not enable Webapp, add a listener, expose an unauthenticated route,
+register a public URL or establish a Nous identity. Any approved remote access
+must retain authentication and HTTPS.
+
+For live acceptance, record the installed connector commit, check authenticated
+`GET .../setup` and `GET .../pair` through the intended Dashboard/Ingress path,
+and retain existing per-profile `plugin-data` in the cold backup. Keep pairing,
+preview keys and device tokens private. The phone owner must explicitly perform
+notification pairing and grant OS notification permission. Then separately
+record a task-owned routine/webhook `deliver: push`, server/relay acceptance,
+and the notification actually displayed on the authorized phone. Verify
+existing identity after restart/upgrade without re-pairing. A server capability
+flag, accepted relay request or generic alert does not prove preview decryption
+or phone receipt. Device Access scopes stay ungranted unless separately chosen.
+
 <a id="paseo-remote-plugin-ha-ingress"></a>
 
 ## Agent Connect（Paseo 協定）與 Dashboard 重載（0.1.11 起）
