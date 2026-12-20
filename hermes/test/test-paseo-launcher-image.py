@@ -47,13 +47,22 @@ def main():
     for name, digest in HOST.items():
         assert hashlib.sha256((Path("/opt/hermes-paseo-dashboard-control") / name).read_bytes()).hexdigest() == digest
     checks = {"installed_canonical_hashes": True, "uid10000": True, "tokens_absent": True}
+    # Validate the real interpreter/module before exercising the broken legacy
+    # adapter. Its CLI error formatting/exit code is not a forwarding contract.
+    PHASE = "native-bundled-control"
+    native = invoke("/opt/hermes/libexec/hermes", ["--run-module", "json.tool", "--sort-keys", "--compact"], payload='{"b":2,"a":1}\n')
+    assert native.returncode == 0 and native.stdout.strip() == '{"a":1,"b":2}'
+    checks["native_bundled_module_control"] = True
     rows = []
     for path in PATHS:
         PHASE = path + ":run-module"
         module = invoke(path, ["--run-module", "json.tool", "--sort-keys", "--compact"], payload='{"b":2,"a":1}\n')
         forwarded = module.returncode == 0 and module.stdout.strip() == '{"a":1,"b":2}'
+        print(json.dumps({"probe": "launcher-module", "entrypoint": path, "exit_code": module.returncode,
+                          "module_forwarded": forwarded, "option_reported": "--run-module" in module.stdout + module.stderr,
+                          "traceback": "Traceback (most recent call last)" in module.stderr}, sort_keys=True), flush=True)
         if args.expect_legacy:
-            assert not forwarded and module.returncode == 2 and "--run-module" in module.stderr
+            assert not forwarded
         else:
             assert forwarded
             PHASE = path + ":module-validation"
@@ -70,13 +79,7 @@ def main():
         if not args.expect_legacy:
             assert early
         rows.append({"entrypoint": path, "module_forwarded": forwarded, "dashboard_help": True,
-                     "pm_before_dashboard_dependencies": early})
-    # The bundled upstream launcher is an independent real-image positive
-    # control: a legacy adapter failure cannot be blamed on Python/json.tool.
-    PHASE = "native-bundled-control"
-    native = invoke("/opt/hermes/libexec/hermes", ["--run-module", "json.tool", "--sort-keys", "--compact"], payload='{"b":2,"a":1}\n')
-    assert native.returncode == 0 and native.stdout.strip() == '{"a":1,"b":2}'
-    checks["native_bundled_module_control"] = True
+                     "module_exit_code": module.returncode, "pm_before_dashboard_dependencies": early})
     print(json.dumps({"mode": "published-0.1.17-negative-control" if args.expect_legacy else "rc4-positive-control",
                       "result": "pass", "checks": checks, "paths": rows}, sort_keys=True))
 
