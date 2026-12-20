@@ -57,7 +57,7 @@ def run(phase):
             marker = "woow-upgrade-" + uuid.uuid4().hex
             sid = marker
             now = time.time()
-            api("/api/sessions/import", {"request_id": uuid.uuid4().hex, "profile": "default", "sessions": [{
+            api("/api/sessions/import", {"request_id": uuid.uuid4().hex, "expected_revision": 0, "profile": "default", "sessions": [{
                 "id": sid, "source": "cli", "title": marker, "started_at": now, "ended_at": now,
                 "messages": [{"role": "user", "content": marker, "timestamp": now}],
             }]})

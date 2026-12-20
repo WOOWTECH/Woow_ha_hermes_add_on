@@ -62,6 +62,8 @@ class UpgradeHooks(unittest.TestCase):
                     valid = body.get("provider") == "basic" and body.get("password") == "synthetic-private-dashboard_password"
                     return self.reply(200 if valid else 422, {"ok": valid}, cookie=valid)
                 if self.path == "/api/sessions/import" and self.authenticated():
+                    if body.get("expected_revision") != 0 or not body.get("request_id"):
+                        return self.reply(409, {"detail": "mutation_identity_required"})
                     for row in body["sessions"]:
                         owner.sessions[row["id"]] = row
                     return self.reply(200, {"ok": True})
