@@ -57,6 +57,28 @@ class PatchTests(unittest.TestCase):
             patcher.patch_directory(self.root)
         self.assertEqual((self.root / "hermes_state.py").read_text(), "monolithic untouched\n")
 
+    def test_storage_source_never_falls_back_to_the_compatibility_facade(self):
+        facade = self.root / "hermes_state.py"
+        facade.write_text("compatibility facade untouched\n")
+        target = self.root / patcher.STORAGE_SOURCE
+        target.parent.mkdir(parents=True)
+        target.write_text("unknown storage source\n")
+        for check in (False, True):
+            with self.assertRaises(ValueError):
+                patcher.patch_directory(self.root, check)
+        self.assertEqual(target.read_text(), "unknown storage source\n")
+        self.assertEqual(facade.read_text(), "compatibility facade untouched\n")
+
+    def test_storage_source_symlink_is_rejected(self):
+        outside = self.root / "outside.py"
+        outside.write_text("untouched\n")
+        target = self.root / patcher.STORAGE_SOURCE
+        target.parent.mkdir(parents=True)
+        target.symlink_to(outside)
+        with self.assertRaises(ValueError):
+            patcher.patch_directory(self.root)
+        self.assertEqual(outside.read_text(), "untouched\n")
+
     def test_missing_or_duplicate_delete_method_rejected(self):
         source = (HERE / "fixtures/scoped-prompt-gc/monolithic.py").read_text()
         for changed in (source.replace("def delete_sessions(", "def renamed_delete_sessions("), source + "\n" + source):

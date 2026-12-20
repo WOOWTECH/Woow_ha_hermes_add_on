@@ -182,7 +182,7 @@ MCP 伺服器的 OAuth 登入完成後，瀏覽器會被導回 **儀表板公開
 
 - **網頁搜尋**：DuckDuckGo（`ddgs`），不需金鑰。
 - **網頁擷取**：Parallel，不需金鑰。
-- **瀏覽器工具**：用映像內附的 Chromium（agent-browser 已預先安裝）。
+- **瀏覽器工具**：使用上游原生 `browser_exec` 與映像內附的 Chromium；自訂技能若呼叫舊 `agent-browser` 或 `browser_*` 工具，請改用 `browser_exec`。
 
 這些預設值只在設定為空時寫入。在儀表板 **Config** 改用其他供應商後，重啟也不會被改回來。
 
@@ -192,7 +192,7 @@ MCP 伺服器的 OAuth 登入完成後，瀏覽器會被導回 **儀表板公開
 
 - **指令審核**：維持 Hermes 預設。
   - 聊天中：低風險指令直接執行；高風險指令（刪檔、安裝套件、`sudo`、下載後直接執行等）由 smart 審核判斷，必要時在聊天中跳出允許／拒絕。
-  - 沒有人能審核的執行（排程、OpenAI API、Webhook）：危險指令一律**拒絕**。上游 Hermes 會在這三種情境自動核准，add-on 已修補（`patches/approval-unattended.py`），CI 每次發佈都會在映像內驗證。
+  - 沒有人能審核的執行（排程、OpenAI API、Webhook）：危險指令一律**拒絕**。Hermes 0.23.6 原生處理這三種情境，add-on 不再套用舊的 approval override；CI 會在候選及發佈映像內驗證拒絕行為。
   - 可在儀表板 **Config** 的 `approvals.cron_mode`、`approvals.unattended_mode` 調整。
 - **Supervisor token**：add-on 啟動後就從 agent 的環境中移除，agent 無法操作 HA Supervisor。
 - **Webhook**：需正確的 HMAC 簽章（V2 含時間戳記，防重送）；上游預設 webhook 執行時不給 terminal 工具。
@@ -221,9 +221,9 @@ MCP 伺服器的 OAuth 登入完成後，瀏覽器會被導回 **儀表板公開
 | 項目 | 上游 Hermes / podman 版 | 本 add-on |
 |---|---|---|
 | 入口 | 區網 port | 另加 HA 側邊欄（Ingress 轉接層） |
-| 無人審核時的危險指令 | 排程、API、Webhook 會被 smart 審核自動核准 | 一律拒絕 |
+| 無人審核時的危險指令 | 0.23.6 原生依無人審核設定處理 | CI 驗證排程、API、Webhook 一律拒絕 |
 | 網頁擷取 | 裝了 ddgs 後擷取會失敗 | 擷取改用 Parallel |
-| 瀏覽器工具 | 預設要連一個執行中的 Chrome，容器內無法使用 | 改用內附 Chromium，agent-browser 預先安裝 |
+| 瀏覽器工具 | 0.23.6 原生 browser_exec 與內附 Chromium | 沿用上游並驗證服務帳號可執行，不再安裝 agent-browser |
 | Swagger（`/docs`） | 在子路徑下網址錯誤 | 在側邊欄顯示正確的前綴 |
 | Webhooks 頁 | 只設環境變數時顯示未啟用 | 自動寫入 `platforms.webhook` |
 | 密鑰 | podman secrets | 首次啟動自動產生並寫回 add-on 設定 |
@@ -237,13 +237,13 @@ MCP 伺服器的 OAuth 登入完成後，瀏覽器會被導回 **儀表板公開
 
 | 元件 | 版本 |
 |---|---|
-| Hermes Agent（`nousresearch/hermes-agent`，以 digest 固定） | v0.22.5（stable，2026-10-23 發布） |
+| Hermes Agent（`nousresearch/hermes-agent`，以 digest 固定） | v0.23.6（stable，2026-12-02 發布） |
 | ddgs（DuckDuckGo 搜尋） | 9.16.0 |
-| agent-browser | 0.26.0 |
+| browser_exec / Chromium | 上游 0.23.6 內附及固定 |
 | OfficeCLI | v1.0.135 |
 | superpowers skills（`obra/superpowers`） | `b36e0829` |
 | nginx + njs、tmux、jq | Debian 13 套件 |
-| MCP OAuth `iss` 修補 | 取自 Woow_podman_hermes |
+| MCP OAuth state / issuer 驗證 | 上游原生處理，建置時驗證 |
 
 ---
 

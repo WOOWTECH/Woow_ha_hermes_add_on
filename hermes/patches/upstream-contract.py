@@ -21,23 +21,27 @@ from tools.mcp.dashboard_oauth import DashboardOAuthFlow
 
 prefix = "/api/hassio_ingress/" + "a" * 32
 original = login_page.list_session_providers
+original_interactive = login_page.list_interactive_providers
 try:
     login_page.list_session_providers = lambda: [
         SimpleNamespace(name="password", display_name="Password", supports_password=True),
         SimpleNamespace(name="oauth", display_name="OAuth", supports_password=False),
     ]
+    login_page.list_interactive_providers = login_page.list_session_providers
     rendered = login_page.render_login_html(prefix=prefix)
     assert f'data-prefix="{prefix}"' in rendered
     assert "fetch(prefix + '/auth/password-login'" in rendered
     assert f'href="{prefix}/auth/login?provider=oauth"' in rendered
-    assert f"url('{prefix}/fonts/" in rendered
+    assert "https://fonts.googleapis.com" in rendered
+    assert f"{prefix}/https://" not in rendered
     assert "window.location.assign((data && data.next) || (prefix + '/'))" in rendered
     bare = login_page.render_login_html()
     assert 'href="/auth/login?provider=oauth"' in bare
 finally:
     login_page.list_session_providers = original
+    login_page.list_interactive_providers = original_interactive
 
-flow = DashboardOAuthFlow(flow_id="synthetic", server_name="test", profile=None,
+flow = DashboardOAuthFlow(flow_id="synthetic", server_name="test",
                          hermes_home="/tmp", redirect_uri="https://example.invalid/callback")
 flow.expected_state = "test-state"
 try:

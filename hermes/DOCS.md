@@ -82,10 +82,10 @@ dashboard (`approvals.cron_mode`, `approvals.unattended_mode`). Anyone who can u
 the API key, or a webhook route that triggers the agent can still run the commands that need no
 approval.
 
-Upstream Hermes auto-approves those risky commands in unattended runs, because its gateway runs in
-ask mode; the add-on patches that so the deny settings apply. The add-on removes the Supervisor token from
-the agent's environment. Home Assistant backups of this add-on contain its secrets and
-conversation history.
+Hermes 0.23.6 applies its native unattended approval settings even when the gateway runs in
+ask mode. The candidate and release-image checks verify denial for cron, API and webhook runs;
+the former add-on approval override is no longer applied. The add-on removes the Supervisor token
+from the agent's environment. Home Assistant backups contain its secrets and conversation history.
 
 Keep the generated dashboard password, or use an equally long random one. Hermes limits wrong
 login attempts per client address, but it takes that address from a header the client can set, so
@@ -131,6 +131,12 @@ settings and an existing conversation before creating a new conversation.
 Hermes 0.23.6 moves session storage behind its persistence interface; the
 add-on's scoped prompt-cleanup patch follows that implementation and is
 checked against the actual candidate image.
+
+Upstream replaced the `agent-browser` CLI and former `browser_*` tools with
+`browser_exec`. Update custom skills or scripts that called those old commands
+to use the native browser tool. The pinned upstream image already bundles
+Chromium; the add-on verifies that it runs as the service account and that its
+path stays outside the mounted data directory.
 
 Keep existing Paseo/Omnigent checkouts, credentials and pairing data under
 `/opt/data`. Follow the in-place plugin update instructions below if a plugin

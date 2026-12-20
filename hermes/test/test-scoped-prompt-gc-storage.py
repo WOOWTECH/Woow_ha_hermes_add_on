@@ -13,6 +13,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.environ.get("HERMES_SRC", "/opt/hermes"))
@@ -87,6 +88,31 @@ class StorageDeletion(unittest.TestCase):
         self.assertEqual(set(removed), {"parent", "delegate"})
         self.assertNotIn(delegate, self.hashes())
         self.assertIsNone(self.sessions.get_session(self.db, "branch")["parent_session_id"])
+        self.assertIn(self.orphan, self.hashes())
+
+    def test_compression_lineage_and_shared_prompt_survive(self):
+        self.add("root", "root")
+        self.add("tip", "tip", parent_session_id="root")
+        self.write("UPDATE sessions SET end_reason='compression' WHERE id='root'")
+        self.add("external", "root")
+        removed = self.delete("tip", include_compression_chain=True)
+        self.assertEqual(set(removed), {"root", "tip"})
+        self.assertIn(hashlib.sha256(b"root").hexdigest(), self.hashes())
+        self.assertIn(self.orphan, self.hashes())
+
+    def test_guarded_single_refuses_and_bulk_skips_before_gc(self):
+        self.add("guarded", "guarded")
+        self.add("allowed", "allowed")
+        skipped = []
+        with patch.object(self.sessions, "_guarded_ids", side_effect=lambda holder, conn, ids: set(ids) & {"guarded"}):
+            with self.assertRaises(self.sessions.SessionActiveWriteGuardError):
+                self.delete("guarded", exclude_active_write_guards=True)
+            count, removed = self.sessions.delete_sessions(
+                self.db, ["guarded", "allowed"], exclude_active_write_guards=True,
+                skipped_ids=skipped, media_root=str(self.root / "media"))
+        self.assertEqual((count, removed, skipped), (1, ("allowed",), ["guarded"]))
+        self.assertIsNotNone(self.sessions.get_session(self.db, "guarded"))
+        self.assertIn(hashlib.sha256(b"guarded").hexdigest(), self.hashes())
         self.assertIn(self.orphan, self.hashes())
 
     def test_absent_and_empty_deletes_are_noops(self):

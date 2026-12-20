@@ -41,16 +41,13 @@ RUN curl -fsSL --retry 5 -o /usr/local/bin/officecli \
 # v0.23.6 carries RFC 9207 issuer through the native dashboard OAuth flow.
 # Keep the upstream SDK issuer validation; do not reapply the old permissive override.
 
-# Use the upstream package manager's hash-checked browser CLI pin. Its sealed
-# payload installs extra tools in HERMES_HOME; keep this build-only store outside
-# /opt/data, which Home Assistant replaces with the addon_config bind mount.
-RUN export HERMES_HOME=/opt/woow/browser-home \
- && python3 -c 'from pm import ensure; ensure("agent-browser", explicit=True)' \
- && ln -sf "$(python3 -c 'from pm import installed_package; print(installed_package("agent-browser").binary)')" /usr/local/bin/agent-browser \
- && chmod 0755 /opt/woow/browser-home \
- && chmod -R a+rX /opt/woow/browser-home/tools \
- && /command/s6-setuidgid hermes /usr/local/bin/agent-browser --version \
- && test "$(readlink -f /usr/local/bin/agent-browser | cut -d/ -f2-3)" = opt/woow
+# v0.23.6 replaced agent-browser with native browser_exec and bundled Chromium.
+# Use the hash-checked browser already shipped by the digest-pinned image; the
+# baked path survives Home Assistant replacing /opt/data with addon_config.
+RUN BROWSER="$(/opt/hermes/.venv/bin/python -c 'from hermes_cli.browser_runtime import chromium_executable; p = chromium_executable(allow_override=False); assert p; print(p)')" \
+ && test -x "$BROWSER" \
+ && test "$(readlink -f "$BROWSER" | cut -d/ -f2-3)" != opt/data \
+ && /command/s6-setuidgid hermes "$BROWSER" --version
 
 # Own patches to upstream code. They exit 1 when an anchor is missing.
 COPY patches/ /tmp/woow-own-patches/
@@ -117,7 +114,7 @@ RUN set -e; \
     grep -q 'iss: Optional\[str\] = None' /opt/hermes/hermes_cli/web_routers/mcp.py; \
     nginx -V 2>&1 | grep -q -- '--with-http_sub_module'; \
     test -f /usr/lib/nginx/modules/ngx_http_js_module.so; \
-    command -v agent-browser; \
+    test -s /etc/hermes/chromium-executable-path; \
     /opt/hermes/.venv/bin/python -c 'import aiohttp' && /opt/hermes/.venv/bin/python -c 'import ast; ast.parse(open("/opt/woow/ws_relay.py").read())'; \
     nginx -t -c /etc/nginx/nginx.conf; \
     command -v tmux jq officecli; \
