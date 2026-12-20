@@ -25,6 +25,9 @@ class UpgradeHooks(unittest.TestCase):
             (self.root / "data/secrets" / name).write_text("synthetic-private-" + name)
         self.sessions = {}
         self.cookie_valid = True
+        self.candidate = False
+        self.identity = {"user_id": "synthetic-user", "provider": "basic"}
+        self.logins = 0
         owner = self
 
         class API(http.server.BaseHTTPRequestHandler):
@@ -35,12 +38,14 @@ class UpgradeHooks(unittest.TestCase):
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
                 if cookie:
-                    self.send_header("Set-Cookie", "woow_session=synthetic-cookie; Path=/; HttpOnly")
+                    value = "synthetic-cookie-current" if owner.candidate else "synthetic-cookie"
+                    self.send_header("Set-Cookie", f"woow_session={value}; Path=/; HttpOnly")
                 self.end_headers()
                 self.wfile.write(json.dumps(body).encode())
 
             def authenticated(self):
-                return owner.cookie_valid and self.headers.get("Cookie") == "woow_session=synthetic-cookie"
+                value = "synthetic-cookie-current" if owner.candidate else "synthetic-cookie"
+                return owner.cookie_valid and self.headers.get("Cookie") == "woow_session=" + value
 
             def do_GET(self):
                 if self.path == "/api/auth/providers":
@@ -48,7 +53,7 @@ class UpgradeHooks(unittest.TestCase):
                 if not self.authenticated():
                     return self.reply(401, {"detail": "Unauthorized"})
                 if self.path == "/api/auth/me":
-                    return self.reply(200, {"user_id": "synthetic-user"})
+                    return self.reply(200, owner.identity)
                 if self.path == "/api/health":
                     return self.reply(200, {"ok": True, "version": "0.23.6",
                                             "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141"})
@@ -59,6 +64,7 @@ class UpgradeHooks(unittest.TestCase):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path == "/auth/password-login":
+                    owner.logins += 1
                     valid = body.get("provider") == "basic" and body.get("password") == "synthetic-private-dashboard_password"
                     return self.reply(200 if valid else 422, {"ok": valid}, cookie=valid)
                 if self.path == "/api/sessions/import" and self.authenticated():
@@ -81,6 +87,7 @@ class UpgradeHooks(unittest.TestCase):
         self.assertFalse(self.thread.is_alive())
 
     def hook(self, phase):
+        self.candidate = phase == "verify"
         env = dict(os.environ, ADDON_URL=f"http://127.0.0.1:{self.server.server_port}",
                    REPORT_DIR=str(self.root / "reports"), HOOK_STATE_DIR=str(self.root / "state"),
                    DATA_DIR_DATA=str(self.root / "data"), DATA_DIR_ADDON_CONFIG=str(self.root / "home"),
@@ -95,17 +102,28 @@ class UpgradeHooks(unittest.TestCase):
         self.assertNotIn("synthetic-cookie", json.dumps(report))
         return result.returncode, report
 
-    def test_seed_and_verify_reuse_the_saved_session(self):
+    def test_upgrade_reauthenticates_the_same_identity_after_cookie_invalidation(self):
         self.assertEqual(self.hook("seed")[0], 0)
-        self.assertEqual(self.hook("verify")[0], 0)
+        code, report = self.hook("verify")
+        self.assertEqual(code, 0)
+        self.assertIn({"name": "legacy dashboard session invalidated", "result": "pass"}, report["checks"])
+        self.assertIn({"name": "dashboard account identity survives", "result": "pass"}, report["checks"])
+        self.assertEqual(self.logins, 2)
         self.assertTrue(self.sessions)
 
-    def test_rejected_old_cookie_fails_without_signing_in_again(self):
+    def test_failed_reauthentication_blocks_verification(self):
         self.assertEqual(self.hook("seed")[0], 0)
         self.cookie_valid = False
         code, report = self.hook("verify")
         self.assertEqual(code, 1)
         self.assertEqual(report["checks"][-1]["detail"], "HTTPError")
+
+    def test_changed_account_identity_blocks_verification(self):
+        self.assertEqual(self.hook("seed")[0], 0)
+        self.identity = {"user_id": "different-user", "provider": "basic"}
+        code, report = self.hook("verify")
+        self.assertEqual(code, 1)
+        self.assertIn({"name": "dashboard account identity survives", "result": "fail"}, report["checks"])
 
     def test_changed_bootstrap_identity_is_reported(self):
         self.assertEqual(self.hook("seed")[0], 0)

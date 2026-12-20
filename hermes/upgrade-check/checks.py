@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import time
+import urllib.error
 import urllib.request
 import uuid
 
@@ -46,14 +47,20 @@ def run(phase):
             with opener.open(request, timeout=30) as response:
                 return json.load(response)
 
-        if phase == "seed":
-            options = json.loads((data / "options.json").read_text())
-            password = (data / "secrets/dashboard_password").read_text()
+        def login(options):
             providers = [p for p in api("/api/auth/providers")["providers"] if p.get("supports_password")]
             check("password login provider", len(providers) == 1)
             api("/auth/password-login", {"provider": providers[0]["name"],
-                                         "username": options.get("dashboard_username", "admin"), "password": password})
-            check("dashboard login", bool(api("/api/auth/me")))
+                                         "username": options.get("dashboard_username", "admin"),
+                                         "password": (data / "secrets/dashboard_password").read_text()})
+            me = api("/api/auth/me")
+            identity = {k: me.get(k) for k in ("user_id", "provider")}
+            check("dashboard login", all(isinstance(v, str) and v for v in identity.values()))
+            return identity
+
+        if phase == "seed":
+            options = json.loads((data / "options.json").read_text())
+            identity = login(options)
             marker = "woow-upgrade-" + uuid.uuid4().hex
             sid = marker
             now = time.time()
@@ -75,14 +82,27 @@ def run(phase):
                 files[relative] = digest(path)
             secrets = {name: digest(data / "secrets" / name) for name in (
                 "dashboard_password", "api_server_key", "webhook_secret", "basic_auth_secret")}
-            state = {"sid": sid, "marker": marker, "files": files, "secrets": secrets, "options": options}
+            state = {"sid": sid, "marker": marker, "files": files, "secrets": secrets,
+                     "options": options, "identity": identity}
             (state_dir / "state.json").write_text(json.dumps(state))
             check("persistent fixtures and identity baseline saved", True)
         else:
             state = json.loads((state_dir / "state.json").read_text())
             jar.load(ignore_discard=True, ignore_expires=True)
-            # Deliberately reuse the old cookie; signing in again would conceal an identity reset.
-            check("existing dashboard session survives", bool(api("/api/auth/me")))
+            # Upstream intentionally invalidates pre-0.23.6 Basic sessions:
+            # credential-bound signing and revocable session IDs replace the
+            # old stateless format. Check this boundary, then the SAME account
+            # with unchanged persisted credentials; never relax token checks.
+            rejected = False
+            try:
+                api("/api/auth/me")
+            except urllib.error.HTTPError as error:
+                if error.code != 401:
+                    raise
+                rejected = True
+            check("legacy dashboard session invalidated", rejected)
+            jar.clear()
+            check("dashboard account identity survives", login(state["options"]) == state["identity"])
             detail = api("/api/sessions/" + state["sid"] + "?profile=default")
             check("session metadata survives", state["marker"] in json.dumps(detail))
             messages = api("/api/sessions/" + state["sid"] + "/messages?profile=default")

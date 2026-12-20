@@ -124,6 +124,11 @@ version with it. Hermes upgrades its storage schema on startup; to roll back,
 restore the pre-upgrade backup together with add-on 0.1.16. Do not start the old
 image against data already opened by the new version.
 
+Hermes 0.23.6 intentionally invalidates older Dashboard login cookies while
+adding credential-bound sessions and persistent logout revocation. Sign in
+again with the existing username/password in both HA Ingress and the LAN
+Dashboard; this does not reset the account, data or plugin pairing.
+
 After startup, check Dashboard sign-in through both HA Ingress and the LAN
 port, then inspect `/api/health`: it must report `ok: true`, `version: 0.23.6`
 and commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`. Verify saved model/MCP
@@ -150,7 +155,8 @@ Mobile permission or phone testing still pending is not completed acceptance.
 
 The native PR checks build an unpublished candidate and compare it to the
 latest Stable Release using the Store mock Supervisor. Upgrade hooks verify
-synthetic history, a saved Dashboard session, bootstrap secrets, options and
+synthetic history, old-cookie rejection and same-account reauthentication,
+bootstrap secrets, options and
 persistent file fixtures. These checks do not establish live HA Ingress,
 external account pairing or mobile delivery. The rollout owner selects the HA
 test instance and handles live acceptance, merge, publication and Store sync.
