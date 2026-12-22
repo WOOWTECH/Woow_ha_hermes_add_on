@@ -6,6 +6,7 @@ grant shell/Kubernetes access. Every request uses Hermes's existing auth gate.
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import os
 import re
@@ -99,6 +100,71 @@ def check_origin(request, primary, require_metadata=False, require_origin_config
     elif request.method not in ('GET', 'HEAD', 'OPTIONS') and site != 'same-origin':
         raise HTTPException(403, detail='ORIGIN_REQUIRED')
     return expected
+
+
+# HA add-on only: nginx's Ingress server (reachable from the Supervisor alone) sets
+# this header on every proxied request to a per-boot secret, replacing whatever the
+# client sent. The secret lives in a file only the Hermes account can read; LAN
+# clients of the raw Dashboard port cannot know it. Hosts without Ingress (Podman,
+# k3s, PaaS) leave the file variable unset, so nothing below changes for them.
+INGRESS_PROOF_HEADER = 'x-woow-ingress-proof'
+INGRESS_PROOF_FILE = 'HERMES_PASEO_INGRESS_PROOF_FILE'
+
+
+def ingress_proof(request):
+    """True only when the request carries the host's current Ingress proof."""
+    values = request.headers.getlist(INGRESS_PROOF_HEADER)
+    if not values:
+        return False
+    if len(values) > 1:
+        raise HTTPException(400, detail='INVALID_REQUEST')
+    path = os.environ.get(INGRESS_PROOF_FILE)
+    if not path:
+        return False
+    try:
+        with open(path, 'rb') as handle:
+            secret = handle.read(129)
+    except OSError:
+        return False
+    if not re.fullmatch(rb'[0-9a-f]{64}', secret):
+        return False
+    try:
+        supplied = values[0].encode('ascii')
+    except UnicodeError:
+        return False
+    return hmac.compare_digest(supplied, secret)
+
+
+def ingress_close_allowed(request, primary):
+    """Turning the plugin off from the HA sidebar, without a hand-set Ingress origin.
+
+    Only for close-direction routes (stop, disable, remove). Requires the Ingress
+    proof, an Origin equal to the X-Forwarded-Proto://X-Forwarded-Host that HA Core
+    sets for the browser's own request (a same-site page on another port cannot add
+    those headers to a simple request), and Fetch Metadata that is absent (plain-HTTP
+    origins send none) or same-origin. False means: apply the usual origin rules.
+    """
+    # Without the proof nothing here applies, not even the stricter header checks.
+    if not ingress_proof(request):
+        return False
+    for name in ('origin', 'sec-fetch-site', 'sec-fetch-mode', 'host',
+                 'x-forwarded-host', 'x-forwarded-proto'):
+        if len(request.headers.getlist(name)) > 1:
+            raise HTTPException(400, detail='INVALID_REQUEST')
+    if request.query_params:
+        return False
+    if request.headers.get('sec-fetch-site') not in (None, 'same-origin'):
+        return False
+    if request.headers.get('sec-fetch-mode') in ('navigate', 'no-cors'):
+        return False
+    # A deliberately set but malformed ingress origin stays closed here too.
+    allowed_origins(primary, required=False)
+    actual = origin(request.headers.get('origin'))
+    proto = request.headers.get('x-forwarded-proto')
+    host = request.headers.get('x-forwarded-host')
+    if actual is None or proto not in ('http', 'https') or not host:
+        return False
+    return origin(proto + '://' + host) == actual
 
 
 def supervised_pid():
@@ -247,8 +313,11 @@ def install(server, enabled=None, public_origin=None, control=None, lifecycle=No
                     # host whose public URL was unset or malformed unable to disable
                     # or remove the plugin at all. A verified native session plus
                     # same-origin fetch metadata still gate it.
-                    check_origin(request, public_origin(), require_metadata=True,
-                                 require_origin_config=False)
+                    # Through HA Ingress the browser origin is HA's own, which the
+                    # host cannot know in advance; the Ingress proof covers that.
+                    if not ingress_close_allowed(request, public_origin()):
+                        check_origin(request, public_origin(), require_metadata=True,
+                                     require_origin_config=False)
                     await asyncio.to_thread(lifecycle.stop_for_disable, False)
                 except HTTPException as error:
                     return JSONResponse({'detail': error.detail}, status_code=error.status_code, headers=HEADERS)

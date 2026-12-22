@@ -116,6 +116,14 @@ Home Assistant cannot limit an add-on's memory. Hermes with a browser session ca
 the log warns when less than 4 GiB is available at start.
 
 
+## Upgrading to add-on 0.1.19
+
+Hermes core 0.23.6 and the base image pin stay the same. From the HA sidebar,
+native Disable/Delete of the Agent Connect plugin now works without
+`paseo_ingress_url`, through a per-boot Ingress proof that only nginx's
+Supervisor-only server sends (see the Agent Connect section). Pairing still needs
+`paseo_ingress_url`. No option, port or data change.
+
 ## Upgrading to add-on 0.1.18 / Hermes 0.23.6
 
 This follow-up ships the four exact Agent Connect rc.4 host files from
@@ -272,6 +280,8 @@ or phone receipt. Device Access scopes stay ungranted unless separately chosen.
 8. 按 **New workspace** 並選定 project，接著選擇 Hermes、已登入且有額度的模型和 Default 模式，輸入訊息再按 **Create**。配對 Online、模型清單可見、實際收到模型回覆是不同檢查；模型帳號仍由 Hermes 管理。
 
 停用或移除插件時，從 Hermes 原生 Plugins 頁操作，主機先停止插件擁有的 Paseo daemon。從 CLI 移除時請先執行 `/paseo stop`。手動停止狀態、配對、模型登入與對話保存在 `/opt/data`，附加元件重啟會保留。原生 `file` 工具集需管理者另行開啟，安裝插件不會自動擴大模型權限。
+
+0.1.19 起，從 HA 側欄（Ingress）開啟時，即使 `paseo_ingress_url` 留空，原生 Plugins 頁的 **Disable** 與 **Delete** 也能停止並移除插件：nginx 的 Ingress 入口（只有 Supervisor 連得到）會在每個請求附上每次啟動重新產生的證明，主機介面核對證明、瀏覽器來源等於 HA 轉送的 `X-Forwarded-Proto://X-Forwarded-Host`，且沒有跨站的 Fetch Metadata，才放行。仍須先登入 Hermes。配對、啟動、設定與重載不受影響，從側欄配對仍要填 `paseo_ingress_url`。Agent Connect 頁的「停止服務」按鈕屬於插件，要等插件新版認得同一個證明才適用。
 
 若配對／重載回報拒絕，先確認 `paseo_ingress_url` 的 scheme、主機與 port 全部符合目前瀏覽器網址，並重新啟動附加元件使設定生效。不要關閉來源驗證或把 ingress token 填進設定。錯誤或缺少模型憑證、額度不足，不會因重載 Dashboard 而修復。
 

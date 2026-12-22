@@ -19,10 +19,23 @@ assert pin['sha256']=={
  'profile_lifecycle.py':'3768bc96572512eb8040231641fe16d39611dd9e8b16153c79d31584c0ab1b55',
  'resource_limits.py':'2195c5b2c5a88f6ddc81c24fe606b6a1911b1d7a2be6f48cc7eb86350f37512d',
 }
+# 0.1.19: dashboard_control.py carries the reviewed HA Ingress proof patch on top of
+# rc.4 until a published plugin release includes it; every other file is upstream.
+patch=pin['local_patch']
+assert set(patch)=={'reason','sha256'} and patch['reason']
+assert patch['sha256']=={'dashboard_control.py':'c2f85d43e944e15bdfa606f0abede617667a0abbc84d158f2f15ece03380a1c2'}
 for name,digest in pin['sha256'].items():
  data=(vendor/name).read_bytes()
- assert hashlib.sha256(data).hexdigest()==digest,name+' differs from reviewed source'
+ expected=patch['sha256'].get(name,digest)
+ assert hashlib.sha256(data).hexdigest()==expected,name+' differs from reviewed source'
  if name.endswith('.py'):ast.parse(data)
+control=(vendor/'dashboard_control.py').read_text()
+for text in ("INGRESS_PROOF_HEADER = 'x-woow-ingress-proof'",
+             "INGRESS_PROOF_FILE = 'HERMES_PASEO_INGRESS_PROOF_FILE'",
+             'hmac.compare_digest(supplied, secret)',
+             "return origin(proto + '://' + host) == actual",
+             'if not ingress_close_allowed(request, public_origin()):'):
+ assert text in control,text
 assert 'MIT License' in (vendor/'LICENSE').read_text()
 dockerfile=(root/'Dockerfile').read_text()
 assert 'COPY --chmod=0555 vendor/paseo/hermes /opt/hermes/.venv/bin/hermes' in dockerfile
