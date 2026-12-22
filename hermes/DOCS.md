@@ -262,8 +262,15 @@ or phone receipt. Device Access scopes stay ungranted unless separately chosen.
 
 附加元件包含 Paseo 的主機介面。插件仍由使用者在 Hermes 的 **Plugins** 頁安裝及啟用，不會因升級附加元件而自動新增插件、開放工具或要求更換模型帳號。
 
-1. 更新附加元件並確認啟動正常。若從 HA 側欄使用 Paseo，在此附加元件的「設定」填入 **Paseo 的 Home Assistant 網址**（`paseo_ingress_url`），例如 `https://ha.example.com` 或 `http://homeassistant.local:8123`。這必須是瀏覽器實際開啟 HA 的來源，不含 `/lovelace`、`/api/hassio_ingress/…`、帳密、query 或 fragment。保存後重啟此附加元件一次。
-2. 保留 **儀表板公開網址**（`public_url`）供 LAN 及 MCP OAuth 使用。兩個入口不同時，不要用 HA 網址取代它。僅使用 LAN Dashboard 時可以留空 `paseo_ingress_url`。
+**第 0 步：安裝插件之前先做。** 從 HA 側欄使用 Agent Connect 時，下面第 1 步一定要在安裝插件**之前**完成。沒有設好就安裝，插件裝得上、Paseo 服務也會自己啟動，但配對、停止服務、原生 Disable／Delete 都會回 403 `ORIGIN_DENIED`，變成裝了拆不掉（處理方法見本節最後的「裝了拆不掉」）。
+
+- 目前只能填**一個**入口。配對、停止服務、移除插件都只能從這個入口操作。同一台 HA 有區網和遠端（例如 Nabu Casa）兩種開法時，請從填好的那個入口操作。
+- 用 port-forward 或通道開 HA 時，填瀏覽器實際使用的來源（轉發後網址列上的協定、主機、埠），不是 HA 本身的位址。
+- **純 http 入口一定要先做備份。** 會用純 http 網址操作的話（例如 `http://homeassistant.local:8123`、`http://<HA IP>:8123`，或區網 Dashboard `http://<HA IP>:9119`），安裝插件之前**一定要**先用 HA 的備份功能，做一份只包含此附加元件的部分備份。在 0.1.18 上，從純 http 入口按原生 Disable／Delete，即使來源已設好也會回 403（瀏覽器在純 http 網址上不送 Fetch Metadata 安全標頭，0.1.18 內附的主機介面要求一定要有），目前移除插件只能靠這份備份還原。能用 https 入口（例如 Nabu Casa 或自己的 HTTPS 網域）時，建議改用 https 入口。
+- 使用 https 入口也建議先做同樣的部分備份：填好來源之後的移除流程還沒在實機上驗證。
+
+1. 更新附加元件並確認啟動正常。若從 HA 側欄使用 Paseo，在此附加元件的「設定」填入 **Paseo 的 Home Assistant 網址**（`paseo_ingress_url`），值是瀏覽器網址列上的協定＋主機＋埠，例如 `https://ha.example.com` 或 `http://homeassistant.local:8123`。這必須是瀏覽器實際開啟 HA 的來源，不含 `/lovelace`、`/api/hassio_ingress/…`、帳密、query 或 fragment。保存後重啟此附加元件一次，再重新整理 HA 頁面。
+2. 保留 **儀表板公開網址**（`public_url`）供 LAN 及 MCP OAuth 使用。兩個入口不同時，不要用 HA 網址取代它。僅使用 LAN Dashboard 時可以留空 `paseo_ingress_url`；區網 Dashboard 的來源由儀表板公開網址決定，留空時就是 `http://<HA IP>:9119`。注意區網 Dashboard 是純 http：在 0.1.18 上，從它按原生 Disable／Delete 會回 403，移除插件要靠安裝前做的部分備份還原，所以只用區網 Dashboard 也要先做第 0 步的備份。
 3. 進入 Hermes → **Plugins**，在 Git URL or owner/repo 填入 `WOOWTECH/hermes-paseo-plugin`，核對來源及權限提示後安裝並啟用。要可重現地**新安裝**目前公開的 `0.1.5-rc.4`，可在附加元件容器內以 Hermes 服務帳號執行 `hermes plugins install WOOWTECH/hermes-paseo-plugin --ref 1636226611225372090017deb583e4c3c9607bc8 --enable`（完整 SHA，不用 tag）。既有插件請依下一步保留原 checkout 更新，不要重複安裝或強制替換。來源為公開 GitHub，不需要 GitHub token。此版本固定使用 Paseo runtime `0.11.2-r4-6ed7631fdc1b`；不要升到與 Hermes 不相容的 `0.17.4`。
 4. 更新既有插件時，先由具有附加元件容器 shell 權限的管理者，以同一 Hermes 服務 UID／profile 在原 `/opt/data/plugins/hermes-paseo` 確認 `git status --porcelain --untracked-files=no` 為空，並 `git fetch origin 1636226611225372090017deb583e4c3c9607bc8`。先確認空間足夠容納新 runtime、安裝 cache 及保留的 r3/r2，再將該 SHA 展開到獨立候選來源目錄（例如 `git worktree add --detach <候選路徑> 1636226611225372090017deb583e4c3c9607bc8`）。保持原 `HERMES_HOME`／profile，以 `{}` 作 stdin 執行候選目錄的 `node bin/control.mjs prepare`，預算 480 秒。**退出碼必須為 0，且 JSON 的 `installed` 必須是布林值 `true`，才可執行原插件的 `/paseo stop`。**準備失敗就保留舊 daemon 繼續服務，不修改其身分、設定或回滾資料。成功停止後，在原 checkout 執行 `git merge --ff-only 1636226611225372090017deb583e4c3c9607bc8` 並核對完整 SHA，再從 Agent Connect 執行 **重載 Dashboard → 確認重載**及啟動。保留原 `.git/config`、安裝標記與 plugin-data；不要用 `plugins install --force` 替換 checkout。準備成功不等於新 daemon 健康，仍須另驗啟動、原身分及實際對話。
 5. 點 **Agent Connect**。啟用後主機會自動啟動 Paseo，首次需下載 runtime，通常約一分鐘，網路慢時更久；請等頁面顯示已啟動再繼續。Hermes 0.23.6 會在第一次使用時自動載入插件後端，通常**不需要重載 Dashboard**。只有頁面持續顯示「外掛 API 尚未載入」時，才在此頁點 **重載 Dashboard → 確認重載**；等頁面恢復，不需進入 PaaS 或重新啟動整台 HA。
@@ -274,6 +281,18 @@ or phone receipt. Device Access scopes stay ungranted unless separately chosen.
 停用或移除插件時，從 Hermes 原生 Plugins 頁操作，主機先停止插件擁有的 Paseo daemon。從 CLI 移除時請先執行 `/paseo stop`。手動停止狀態、配對、模型登入與對話保存在 `/opt/data`，附加元件重啟會保留。原生 `file` 工具集需管理者另行開啟，安裝插件不會自動擴大模型權限。
 
 若配對／重載回報拒絕，先確認 `paseo_ingress_url` 的 scheme、主機與 port 全部符合目前瀏覽器網址，並重新啟動附加元件使設定生效。不要關閉來源驗證或把 ingress token 填進設定。錯誤或缺少模型憑證、額度不足，不會因重載 Dashboard 而修復。
+
+<a id="agent-connect-cannot-remove"></a>
+
+**裝了拆不掉（停止服務、Disable、Delete 都回 `ORIGIN_DENIED`）。** 原因是 `paseo_ingress_url` 沒填，或填的不是目前瀏覽器使用的入口。0.1.18 只接受設定好的入口，安裝卻不檢查入口。依序處理：
+
+1. 設好來源：照上面第 0 步與第 1 步，把 `paseo_ingress_url` 填成網址列上的協定＋主機＋埠，存檔，重啟此附加元件。區網 Dashboard `http://<HA IP>:9119` 用的是儀表板公開網址（留空時就是這個位址），不必填 `paseo_ingress_url`。
+2. 從同一個入口（HA 側欄，或區網 Dashboard）重新進 Hermes，在 Agent Connect 頁按 **停止服務**。手動停止的狀態會保存，附加元件重啟後服務也不會自己再啟動。
+3. 移除插件：
+   - **https 入口**：到 Hermes 的 **Plugins** 頁，先按 **Disable**，再按 **Delete**。
+   - **純 http 入口**（例如 `http://homeassistant.local:8123`，或區網 Dashboard `http://<HA IP>:9119`）：在 0.1.18 上，即使來源已設好，Disable 和 Delete 都會回 403（瀏覽器在純 http 網址上不送 Fetch Metadata 安全標頭，0.1.18 內附的主機介面要求一定要有），所以不要反覆按。改用安裝插件之前做的此附加元件部分備份還原：只還原這個附加元件；備份之後此附加元件新增的資料，例如對話和設定，也會一起回到備份當時。
+
+沒有安裝前備份時，停止服務之後插件會留在 Plugins 頁，但 Paseo 服務已經停止。目前沒有已驗證的介面移除方法；改從 https 入口（把 `paseo_ingress_url` 改成那個 https 來源、重啟後）再按 Disable／Delete 的做法還沒實測。修正經 HA 側欄進來時這個問題的附加元件新版本規劃中，尚未發布。不要關閉來源驗證，也不要把 ingress token 填進設定。
 
 HA 0.1.11 的實機完整對話驗收使用 rc.4；rc.5 的新增模型檢查已在 PaaS 的插件發起對話中驗證。rc.6 於 2026-10-28 在 HAOS 實機以 Supervisor 及 Plugins 頁相同的 API 驗證安裝、確認重載、移除，以及附加元件重啟後自動恢復；未涵蓋瀏覽器操作、與官方 Paseo 的配對和模型對話，這部分仍以 rc.4 的實機結果為準。rc.9 於 2026-10-30 在同一台 HAOS 實機以相同的 API 驗證：add-on 自 0.1.13 升到 0.1.14（42 秒、state started、選項鍵全部保留、其他 add-on 未受影響），容器換版後**插件自行恢復**（phase 由 installing 回到 running、daemon reachable）；以 commit 安裝 rc.9（Plugins API 的 ref 只接受完整 40 碼 commit SHA，不接受 tag）；確認重載（12–13 秒、generation 更新）；**在 daemon 執行中**從 Plugins API 移除，`paseo.pid` 與 local credential 隨之消失，證實轉接檔在來源被刪除前已停掉 daemon；再安裝並重載後 `/api/plugins/hermes-paseo/status` 的 `originAdoption` 回報 `ORIGIN_CURRENT`。rc.9 未涵蓋的部分與 rc.6 相同。從 Paseo Web 直接建立的對話仍須核對實際模型；若模型不可用，上游可能改用供應商預設模型。
 
