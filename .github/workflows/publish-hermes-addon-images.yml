@@ -50,6 +50,7 @@ jobs:
         working-directory: hermes
         run: |
           python3 test/test-config-contract.py
+          python3 test/test-backup-exclude-contract.py
           python3 test/test-paseo-origin.py
           python3 test/test-paseo-vendor.py
           python3 test/test-ingress-proof.py

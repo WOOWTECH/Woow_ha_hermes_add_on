@@ -246,7 +246,7 @@ MCP 伺服器的 OAuth 登入完成後，瀏覽器會被導回 **儀表板公開
 
 | 路徑 | 內容 | 在 HA 備份中 |
 |---|---|---|
-| `/addon_configs/<slug>/`（容器內 `/opt/data`） | Hermes 的全部資料：config、sessions、skills、記憶、排程、kanban、MCP 設定、上傳的檔案 | 是，但排除可以自己補回的部分：`logs`、`lazy-packages`、`.cache`、`.npm`、uv 下載快取（`cache/uv`）、相依環境與指向它的狀態檔（`installs/*/environments`、`installs/*/facts.json`） |
+| `/addon_configs/<slug>/`（容器內 `/opt/data`） | Hermes 的全部資料：config、sessions、skills、記憶、排程、kanban、MCP 設定、上傳的檔案 | 是，但排除可以自己補回的部分：`logs`、`lazy-packages`、`.cache`、`.npm`、uv 下載快取（`cache/uv`）、相依環境與指向它的狀態檔（`installs/*/environments`、`installs/*/facts.json`）、Agent Connect 插件的執行環境（`plugin-data/hermes-paseo/runtime`，約 540 MB，下次啟動插件時會自動重新安裝，需要網路；配對與設定仍在備份裡） |
 | add-on 私有 `/data` | 選項與自動產生的密鑰 | 是 |
 | `/media` | HA 的 media 資料夾，agent 可讀寫 | 依 HA 備份設定 |
 
