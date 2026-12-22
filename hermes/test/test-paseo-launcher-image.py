@@ -20,9 +20,9 @@ HOST = {
     "profile_lifecycle.py": "3768bc96572512eb8040231641fe16d39611dd9e8b16153c79d31584c0ab1b55",
     "resource_limits.py": "2195c5b2c5a88f6ddc81c24fe606b6a1911b1d7a2be6f48cc7eb86350f37512d",
 }
-# 0.1.19 ships the reviewed HA Ingress proof patch of dashboard_control.py
-# (vendor/paseo/PROVENANCE.json local_patch); the published 0.1.17 has rc.4's.
-CANDIDATE_HOST = {**HOST, "dashboard_control.py": "c2f85d43e944e15bdfa606f0abede617667a0abbc84d158f2f15ece03380a1c2"}
+# 0.1.19 ships the rc.5 candidate's dashboard_control.py plus the HA Ingress proof
+# patch (vendor/paseo/PROVENANCE.json local_patch); the published 0.1.17 has rc.4's.
+CANDIDATE_HOST = {**HOST, "dashboard_control.py": "5dde6fe158e79ea7b127eb98dde74f2b57db9fe418f7ccd9e1e19ddced2cdf38"}
 PATHS = ("/opt/hermes/.venv/bin/hermes", "/opt/hermes/bin/hermes", "/usr/local/bin/hermes", "hermes")
 PHASE = "initial"
 

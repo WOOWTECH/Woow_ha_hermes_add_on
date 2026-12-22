@@ -10,20 +10,21 @@ root=Path(__file__).resolve().parents[1]
 vendor=root/'vendor/paseo'
 pin=json.loads((vendor/'PROVENANCE.json').read_text())
 assert pin['repository']=='https://github.com/WOOWTECH/hermes-paseo-plugin'
-assert pin['commit']=='1636226611225372090017deb583e4c3c9607bc8'
-assert pin['version']=='0.1.5-rc.4'
+assert pin['commit']=='e67404f82d44cefcb3e894391236d86d696cffc6'
+assert pin['version']=='0.1.5-rc.5'
 assert set(pin['sha256'])=={'dashboard_control.py','profile_lifecycle.py','resource_limits.py','hermes'}
 assert pin['sha256']=={
  'hermes':'5f21791f51db6a44233e4817cf7cfe733b7851e08dcc6c99dddcfc59918e8bf1',
- 'dashboard_control.py':'542cb4cd394b6c1b068723dd68cb16cdb98a77f4e7147aab3632ae8f6968d01e',
+ 'dashboard_control.py':'212fc81acf1bc554a080fa6cf23536d8cb914e0267e5927fbb6b1201dbc70665',
  'profile_lifecycle.py':'3768bc96572512eb8040231641fe16d39611dd9e8b16153c79d31584c0ab1b55',
  'resource_limits.py':'2195c5b2c5a88f6ddc81c24fe606b6a1911b1d7a2be6f48cc7eb86350f37512d',
 }
-# 0.1.19: dashboard_control.py carries the reviewed HA Ingress proof patch on top of
-# rc.4 until a published plugin release includes it; every other file is upstream.
+# 0.1.19: the rc.5 candidate's host files; dashboard_control.py also carries the
+# HA Ingress proof patch until a plugin release includes it. The other three are
+# byte-identical to rc.4.
 patch=pin['local_patch']
 assert set(patch)=={'reason','sha256'} and patch['reason']
-assert patch['sha256']=={'dashboard_control.py':'c2f85d43e944e15bdfa606f0abede617667a0abbc84d158f2f15ece03380a1c2'}
+assert patch['sha256']=={'dashboard_control.py':'5dde6fe158e79ea7b127eb98dde74f2b57db9fe418f7ccd9e1e19ddced2cdf38'}
 for name,digest in pin['sha256'].items():
  data=(vendor/name).read_bytes()
  expected=patch['sha256'].get(name,digest)

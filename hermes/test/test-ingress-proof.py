@@ -5,7 +5,8 @@ with a per-boot secret (00-woow-options, nginx.conf). With that proof the adapte
 accepts native Disable/Delete of hermes-paseo when the Origin equals HA Core's
 X-Forwarded-Proto://X-Forwarded-Host and Fetch Metadata is absent or same-origin,
 even though the browser origin (HA's) is not the Dashboard public URL and
-paseo_ingress_url is unset. Everything else keeps the earlier rules.
+paseo_ingress_url is unset. Plain-HTTP HA sends no Fetch Metadata, so the rc.5
+close-direction rule alone cannot cover it. Everything else keeps rc.5's rules.
 """
 import asyncio
 import importlib.util
@@ -193,16 +194,25 @@ class IngressProofTests(unittest.TestCase):
         self.assertEqual(r.status_code, 403)
         self.signaler.assert_not_called()
 
-    # --- unchanged rules without the proof (VERIFY F1 corrections stay true) ---------
+    # --- rules without the proof are rc.5's (VERIFY F1 corrections stay true) ---------
 
     def test_without_proof_configured_ingress_origin_still_works(self):
         os.environ['HERMES_PASEO_INGRESS_ORIGIN'] = HA
         self.assert_both(self.ingress(**{'x-woow-ingress-proof': None, 'sec-fetch-site': 'same-origin'}), 200)
 
-    def test_without_proof_plain_http_still_needs_metadata(self):
-        # Not relaxed here (plugin rc.5 F1 territory): no Fetch Metadata and no proof.
+    def test_without_proof_plain_http_exact_origin_works(self):
+        # rc.5 (F1): no Fetch Metadata is fine when the Origin is configured exactly.
         os.environ['HERMES_PASEO_INGRESS_ORIGIN'] = HA
+        self.assert_both(self.ingress(**{'x-woow-ingress-proof': None}), 200)
+
+    def test_without_proof_plain_http_unconfigured_origin_is_denied(self):
+        # The case the proof exists for: plain-HTTP sidebar, paseo_ingress_url empty.
         self.assert_both(self.ingress(**{'x-woow-ingress-proof': None}), 403, 'ORIGIN_DENIED')
+
+    def test_without_proof_trustworthy_same_origin_works(self):
+        # rc.5 (F1): browser-attested same-origin metadata, any well-formed Origin.
+        self.assert_both(self.ingress(**{'x-woow-ingress-proof': None, 'sec-fetch-site': 'same-origin',
+                                         'sec-fetch-mode': 'cors'}), 200)
 
     def test_without_proof_empty_allow_list_and_no_metadata_is_denied(self):
         client = self.build('')
