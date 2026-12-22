@@ -117,6 +117,13 @@ jobs:
             ha-hermes-candidate:smoke /tests/test/test-scoped-prompt-gc-storage.py
       - name: Check approval gate
         run: docker run --rm --network none -v "${PWD}/hermes/test:/t:ro" --entrypoint /opt/hermes/.venv/bin/python ha-hermes-candidate:smoke /t/test-approval-gate.py
+      - name: Check Hermes core does not relay the Ingress proof to other gateways
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 \
+            -e PYTHONDONTWRITEBYTECODE=1 -e HERMES_HOME=/tmp/hermes-test-home \
+            -v "${PWD}/hermes/test:/t:ro" --entrypoint /opt/hermes/.venv/bin/python \
+            ha-hermes-candidate:smoke /t/test-core-relay-drops-proof-image.py
 
       - name: Check restored application ownership
         run: |

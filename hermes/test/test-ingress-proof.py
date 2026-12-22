@@ -1,12 +1,14 @@
 """Close-direction requests through HA Ingress, in the vendored Paseo host adapter.
 
-nginx's ingress server (only the Supervisor reaches it) sends X-Woow-Ingress-Proof
-with a per-boot secret (00-woow-options, nginx.conf). With that proof the adapter
+nginx's ingress server (only the Supervisor reaches it) sends
+X-Forwarded-Woow-Ingress-Proof with a per-boot secret (00-woow-options, nginx.conf). With that proof the adapter
 accepts native Disable/Delete of hermes-paseo when the Origin equals HA Core's
 X-Forwarded-Proto://X-Forwarded-Host and Fetch Metadata is absent or same-origin,
 even though the browser origin (HA's) is not the Dashboard public URL and
 paseo_ingress_url is unset. Plain-HTTP HA sends no Fetch Metadata, so the rc.5
 close-direction rule alone cannot cover it. Everything else keeps rc.5's rules.
+The vendored adapter is the plugin branch's own file (no local patch); its
+ingress_proof_attests() is the one the plugin's /stop also loads.
 """
 import asyncio
 import importlib.util
@@ -85,7 +87,7 @@ class IngressProofTests(unittest.TestCase):
         """Headers of a sidebar fetch as nginx forwards it (plain-HTTP HA: no metadata)."""
         headers = {'x-test-session': 'valid', 'origin': HA,
                    'x-forwarded-proto': 'http', 'x-forwarded-host': 'homeassistant.local:8123',
-                   'x-woow-ingress-proof': self.proof}
+                   'x-forwarded-woow-ingress-proof': self.proof}
         headers.update(extra)
         return {k: v for k, v in headers.items() if v is not None}
 
@@ -128,7 +130,7 @@ class IngressProofTests(unittest.TestCase):
     def test_wrong_missing_or_malformed_proof_falls_back_to_origin_rules(self):
         for proof in (None, '', secrets.token_hex(32), self.proof.upper(), self.proof + '0',
                       self.proof[:-1], ' ' + self.proof):
-            self.assert_both(self.ingress(**{'x-woow-ingress-proof': proof}), 403, 'ORIGIN_DENIED')
+            self.assert_both(self.ingress(**{'x-forwarded-woow-ingress-proof': proof}), 403, 'ORIGIN_DENIED')
 
     def test_proof_file_unset_unreadable_or_malformed(self):
         os.environ.pop('HERMES_PASEO_INGRESS_PROOF_FILE')
@@ -138,14 +140,46 @@ class IngressProofTests(unittest.TestCase):
         os.environ['HERMES_PASEO_INGRESS_PROOF_FILE'] = str(self.proof_file)
         for content in ('', self.proof + '\n', 'z' * 64, self.proof[:32]):
             self.proof_file.write_text(content)
-            self.assert_both(self.ingress(**{'x-woow-ingress-proof': content.strip() or None}), 403)
+            self.assert_both(self.ingress(**{'x-forwarded-woow-ingress-proof': content.strip() or None}), 403)
 
     def test_duplicate_proof_header_is_invalid(self):
-        headers = [(k, v) for k, v in self.ingress().items()] + [('x-woow-ingress-proof', self.proof)]
+        headers = [(k, v) for k, v in self.ingress().items()] + [('x-forwarded-woow-ingress-proof', self.proof)]
         with self.client as c:
             r = c.request('DELETE', DELETE, headers=headers)
         self.assertEqual((r.status_code, r.json()['detail']), (400, 'INVALID_REQUEST'))
         self.assertEqual(self.order, [])
+
+    def test_duplicate_proof_header_is_invalid_even_with_same_origin_metadata(self):
+        headers = list(self.ingress(**{'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors'}).items())
+        headers.append(('x-forwarded-woow-ingress-proof', self.proof))
+        with self.client as c:
+            r = c.request('POST', DISABLE, headers=headers)
+        self.assertEqual((r.status_code, r.json()['detail']), (400, 'INVALID_REQUEST'))
+        self.assertEqual(self.order, [])
+
+    def test_hosts_without_the_proof_file_keep_rc5_behaviour_for_duplicates(self):
+        # Podman, k3s and PaaS leave the variable unset: a repeated header of this name
+        # is just another header, never a 400, and never a reason to accept.
+        os.environ.pop('HERMES_PASEO_INGRESS_PROOF_FILE')
+        dup = [('x-forwarded-woow-ingress-proof', self.proof)] * 2
+        def headers(**extra):
+            return [(k, v) for k, v in self.ingress(**{'x-forwarded-woow-ingress-proof': None, **extra}).items()] + dup
+        for method, path in (('POST', DISABLE), ('DELETE', DELETE)):
+            with self.subTest(route=method), self.client as c:
+                self.order.clear()
+                r = c.request(method, path, headers=headers())
+                self.assertEqual((r.status_code, r.json()['detail']), (403, 'ORIGIN_DENIED'))
+                self.assertEqual(self.order, [])
+        os.environ['HERMES_PASEO_INGRESS_ORIGIN'] = HA
+        with self.client as c:
+            r = c.request('POST', DISABLE, headers=headers())
+        self.assertEqual(r.status_code, 200, r.text)
+
+    def test_round_one_header_name_is_not_a_proof(self):
+        # 0.1.19 round 1 used X-Woow-Ingress-Proof; Hermes core relays that name to other
+        # gateways, so the adapter must not accept it.
+        self.assert_both(self.ingress(**{'x-forwarded-woow-ingress-proof': None,
+                                         'x-woow-ingress-proof': self.proof}), 403, 'ORIGIN_DENIED')
 
     def test_origin_must_equal_forwarded_proto_and_host(self):
         # A same-site page on another port of the same host (plain HTTP sends the
@@ -198,25 +232,25 @@ class IngressProofTests(unittest.TestCase):
 
     def test_without_proof_configured_ingress_origin_still_works(self):
         os.environ['HERMES_PASEO_INGRESS_ORIGIN'] = HA
-        self.assert_both(self.ingress(**{'x-woow-ingress-proof': None, 'sec-fetch-site': 'same-origin'}), 200)
+        self.assert_both(self.ingress(**{'x-forwarded-woow-ingress-proof': None, 'sec-fetch-site': 'same-origin'}), 200)
 
     def test_without_proof_plain_http_exact_origin_works(self):
         # rc.5 (F1): no Fetch Metadata is fine when the Origin is configured exactly.
         os.environ['HERMES_PASEO_INGRESS_ORIGIN'] = HA
-        self.assert_both(self.ingress(**{'x-woow-ingress-proof': None}), 200)
+        self.assert_both(self.ingress(**{'x-forwarded-woow-ingress-proof': None}), 200)
 
     def test_without_proof_plain_http_unconfigured_origin_is_denied(self):
         # The case the proof exists for: plain-HTTP sidebar, paseo_ingress_url empty.
-        self.assert_both(self.ingress(**{'x-woow-ingress-proof': None}), 403, 'ORIGIN_DENIED')
+        self.assert_both(self.ingress(**{'x-forwarded-woow-ingress-proof': None}), 403, 'ORIGIN_DENIED')
 
     def test_without_proof_trustworthy_same_origin_works(self):
         # rc.5 (F1): browser-attested same-origin metadata, any well-formed Origin.
-        self.assert_both(self.ingress(**{'x-woow-ingress-proof': None, 'sec-fetch-site': 'same-origin',
+        self.assert_both(self.ingress(**{'x-forwarded-woow-ingress-proof': None, 'sec-fetch-site': 'same-origin',
                                          'sec-fetch-mode': 'cors'}), 200)
 
     def test_without_proof_empty_allow_list_and_no_metadata_is_denied(self):
         client = self.build('')
-        self.assert_both(self.ingress(**{'x-woow-ingress-proof': None}), 403, client=client)
+        self.assert_both(self.ingress(**{'x-forwarded-woow-ingress-proof': None}), 403, client=client)
 
 
 if __name__ == '__main__':

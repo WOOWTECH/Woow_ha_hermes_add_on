@@ -121,8 +121,15 @@ the log warns when less than 4 GiB is available at start.
 Hermes core 0.23.6 and the base image pin stay the same. From the HA sidebar,
 native Disable/Delete of the Agent Connect plugin now works without
 `paseo_ingress_url`, through a per-boot Ingress proof that only nginx's
-Supervisor-only server sends (see the Agent Connect section). Pairing still needs
+Supervisor-only server sends (`X-Forwarded-Woow-Ingress-Proof`; Hermes core does
+not forward `x-forwarded-*` headers to other gateways). Pairing still needs
 `paseo_ingress_url`. No option, port or data change.
+
+The bundled host files are the Agent Connect `0.1.5-rc.5` **candidate**
+(commit `f2867ffb427f16e8c10cc4db42035bab93494f43`), not a published plugin
+release. The plugin's own **Stop service** button on a plain-HTTP sidebar needs
+a plugin release that carries the same proof check (the rc.5 candidate does);
+until then use native Disable, or set `paseo_ingress_url`.
 
 ## Upgrading to add-on 0.1.18 / Hermes 0.23.6
 
@@ -281,7 +288,7 @@ or phone receipt. Device Access scopes stay ungranted unless separately chosen.
 
 停用或移除插件時，從 Hermes 原生 Plugins 頁操作，主機先停止插件擁有的 Paseo daemon。從 CLI 移除時請先執行 `/paseo stop`。手動停止狀態、配對、模型登入與對話保存在 `/opt/data`，附加元件重啟會保留。原生 `file` 工具集需管理者另行開啟，安裝插件不會自動擴大模型權限。
 
-0.1.19 起，從 HA 側欄（Ingress）開啟時，即使 `paseo_ingress_url` 留空，原生 Plugins 頁的 **Disable** 與 **Delete** 也能停止並移除插件：nginx 的 Ingress 入口（只有 Supervisor 連得到）會在每個請求附上每次啟動重新產生的證明，主機介面核對證明、瀏覽器來源等於 HA 轉送的 `X-Forwarded-Proto://X-Forwarded-Host`，且沒有跨站的 Fetch Metadata，才放行。仍須先登入 Hermes。配對、啟動、設定與重載不受影響，從側欄配對仍要填 `paseo_ingress_url`。Agent Connect 頁的「停止服務」按鈕屬於插件：插件 rc.5 已涵蓋 https 或 localhost 入口；純 http 的側欄要等插件新版認得同一個證明，在那之前請用原生 Disable（會先停掉 daemon）。
+0.1.19 起，從 HA 側欄（Ingress）開啟時，即使 `paseo_ingress_url` 留空，原生 Plugins 頁的 **Disable** 與 **Delete** 也能停止並移除插件：nginx 的 Ingress 入口（只有 Supervisor 連得到）會在每個請求附上每次啟動重新產生的證明，主機介面核對證明、瀏覽器來源等於 HA 轉送的 `X-Forwarded-Proto://X-Forwarded-Host`，且沒有跨站的 Fetch Metadata，才放行。仍須先登入 Hermes。配對、啟動、設定與重載不受影響，從側欄配對仍要填 `paseo_ingress_url`。證明的標頭名稱是 `X-Forwarded-Woow-Ingress-Proof`：Hermes 核心把側欄請求轉給會員存的遠端 gateway 時，會丟掉所有 `x-forwarded-*` 標頭，所以證明不會離開這台機器。內附的主機介面是插件 `0.1.5-rc.5` **候選版**（commit `f2867ffb427f16e8c10cc4db42035bab93494f43`，尚未正式發布）的原檔，沒有本地修補。Agent Connect 頁的「停止服務」按鈕屬於插件，由會員自己安裝：插件 rc.5 候選版涵蓋 https 或 localhost 入口，也認得同一個證明；在裝上含這項檢查的插件正式版之前，純 http 側欄沒填 `paseo_ingress_url` 時這個按鈕會回 403，請改用原生 Disable（會先停掉 daemon），或填好 `paseo_ingress_url`。
 
 若配對／重載回報拒絕，先確認 `paseo_ingress_url` 的 scheme、主機與 port 全部符合目前瀏覽器網址，並重新啟動附加元件使設定生效。不要關閉來源驗證或把 ingress token 填進設定。錯誤或缺少模型憑證、額度不足，不會因重載 Dashboard 而修復。
 

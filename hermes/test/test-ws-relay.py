@@ -31,7 +31,7 @@ async def fake_hermes(request):
         "cookie": request.headers.get("Cookie"),
         "prefix": request.headers.get("X-Forwarded-Prefix"),
         "host": request.headers.get("Host"),
-        "proof": request.headers.getall("X-Woow-Ingress-Proof", []),
+        "proof": request.headers.getall("X-Forwarded-Woow-Ingress-Proof", []),
     })
     if request.path == "/api/pty":
         await ws.close(code=4409, message=b"superseded")
@@ -72,7 +72,7 @@ async def ha_ingress(request):
     url = f"http://127.0.0.1:{RELAY}{request.path_qs}"
     # nginx's ingress server adds the Ingress proof (nginx.conf) before the relay.
     headers = {"Cookie": "a=1", "X-Forwarded-Prefix": "/api/hassio_ingress/tok",
-               "X-Woow-Ingress-Proof": "0" * 64}
+               "X-Forwarded-Woow-Ingress-Proof": "0" * 64}
     async with aiohttp.ClientSession() as s:
         try:
             async with s.ws_connect(url, headers=headers, autoclose=False, autoping=False, max_msg_size=0) as ws_client:

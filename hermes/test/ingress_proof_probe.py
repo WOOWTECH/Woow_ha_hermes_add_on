@@ -44,7 +44,7 @@ def proxied_locations(proof):
 
     class Echo(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
-            seen.setdefault(self.path.split('?')[0], []).append(self.headers.get_all('X-Woow-Ingress-Proof') or [])
+            seen.setdefault(self.path.split('?')[0], []).append(self.headers.get_all('X-Forwarded-Woow-Ingress-Proof') or [])
             body = b'{"openapi":"3"}' if self.path == '/openapi.json' else b'ok'
             self.send_response(200)
             self.send_header('Content-Type', 'application/json' if self.path == '/openapi.json' else 'text/plain')
@@ -86,7 +86,7 @@ def proxied_locations(proof):
                         ('/__woow/wsclose', {}),
                         ('/chat', {}))
             for path, extra in requests:
-                headers = {'X-Woow-Ingress-Proof': FORGED, **extra}
+                headers = {'X-Forwarded-Woow-Ingress-Proof': FORGED, **extra}
                 with opener.open(urllib.request.Request('http://127.0.0.1:19120' + path, headers=headers), timeout=5) as r:
                     r.read()
         except OSError:

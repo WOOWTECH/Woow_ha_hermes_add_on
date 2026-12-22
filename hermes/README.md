@@ -4,6 +4,22 @@
 
 儀表板與聊天終端機放進 HA 側邊欄，功能與區網 port 完全一致；OpenAI 相容 API 與 Webhook 開在區網 port，可由同一台 HA 上的 Cloudflared add-on 建立 HTTPS 對外網址。
 
+## 升級至 0.1.19（Hermes 0.23.6）
+
+修正「從 HA 側欄裝得起來、卻停不掉也移除不了」Agent Connect：`paseo_ingress_url`
+留空時，原生 Plugins 頁的 **Disable**／**Delete** 以前會回 `403 ORIGIN_DENIED`。
+現在 nginx 的 Ingress 入口（只有 Supervisor 連得到）會在每個請求附上每次啟動重新
+產生的證明 `X-Forwarded-Woow-Ingress-Proof`，主機介面核對證明、瀏覽器來源與 HA
+轉送的位址一致後才放行，仍須先登入 Hermes。配對、啟動、設定、重載不受影響，從側欄
+配對仍要填 `paseo_ingress_url`。Hermes 核心、映像基底、選項、port 都沒變，
+0.1.18 升至此版應保留既有登入、對話、設定及配對資料。
+
+內附的主機介面是 Agent Connect `0.1.5-rc.5` **候選版**（commit
+`f2867ffb427f16e8c10cc4db42035bab93494f43`，尚未正式發布）的原檔。Agent Connect
+頁的「停止服務」按鈕屬於插件本身：純 http 側欄要等裝上含同一個證明檢查的插件正式版；
+在那之前請用原生 Disable（會先停掉 daemon），或填好 `paseo_ingress_url`。說明見
+[DOCS](DOCS.md#paseo-remote-plugin-ha-ingress)。
+
 ## 升級至 0.1.18（Hermes 0.23.6）
 
 此版更新為已發布 Agent Connect `v0.1.5-rc.4` 的四個原始主機介面檔案，完整來源
