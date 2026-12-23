@@ -16,7 +16,7 @@
 
 內附的主機介面是已發布 Agent Connect `v0.1.5-rc.5`（commit
 `862c154e49e3f43efbfc339aca8b348eb0c3d09e`）的原檔。Agent Connect
-頁的「停止服務」按鈕屬於插件本身：純 http 側欄要把插件更新到 rc.5（含同一個證明檢查）；
+頁的「停止服務」按鈕屬於插件本身：沒填 `paseo_ingress_url` 的側欄（https 或純 http）要把插件更新到 rc.5（含同一個證明檢查）；
 在那之前請用原生 Disable（會先停掉 daemon），或填好 `paseo_ingress_url`。說明見
 [DOCS](DOCS.md#paseo-remote-plugin-ha-ingress)。
 
