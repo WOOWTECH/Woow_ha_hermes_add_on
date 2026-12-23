@@ -132,11 +132,11 @@ Supervisor-only server sends (`X-Forwarded-Woow-Ingress-Proof`; Hermes core does
 not forward `x-forwarded-*` headers to other gateways). Pairing still needs
 `paseo_ingress_url`. No option, port or data change.
 
-The bundled host files are the Agent Connect `0.1.5-rc.5` **candidate**
-(commit `f2867ffb427f16e8c10cc4db42035bab93494f43`), not a published plugin
-release. The plugin's own **Stop service** button on a plain-HTTP sidebar needs
-a plugin release that carries the same proof check (the rc.5 candidate does);
-until then use native Disable, or set `paseo_ingress_url`.
+The bundled host files are the published Agent Connect `v0.1.5-rc.5`
+(commit `862c154e49e3f43efbfc339aca8b348eb0c3d09e`). The plugin's own **Stop service**
+button on a plain-HTTP sidebar needs the plugin itself updated to rc.5, which
+carries the same proof check; until then use native Disable, or set
+`paseo_ingress_url`.
 
 ## Upgrading to add-on 0.1.18 / Hermes 0.23.6
 
@@ -286,8 +286,8 @@ or phone receipt. Device Access scopes stay ungranted unless separately chosen.
 
 1. 更新附加元件並確認啟動正常。若從 HA 側欄使用 Paseo，在此附加元件的「設定」填入 **Paseo 的 Home Assistant 網址**（`paseo_ingress_url`），例如 `https://ha.example.com` 或 `http://homeassistant.local:8123`。這必須是瀏覽器實際開啟 HA 的來源，不含 `/lovelace`、`/api/hassio_ingress/…`、帳密、query 或 fragment。保存後重啟此附加元件一次。
 2. 保留 **儀表板公開網址**（`public_url`）供 LAN 及 MCP OAuth 使用。兩個入口不同時，不要用 HA 網址取代它。僅使用 LAN Dashboard 時可以留空 `paseo_ingress_url`。
-3. 進入 Hermes → **Plugins**，在 Git URL or owner/repo 填入 `WOOWTECH/hermes-paseo-plugin`，核對來源及權限提示後安裝並啟用。要可重現地**新安裝**目前公開的 `0.1.5-rc.4`，可在附加元件容器內以 Hermes 服務帳號執行 `hermes plugins install WOOWTECH/hermes-paseo-plugin --ref 1636226611225372090017deb583e4c3c9607bc8 --enable`（完整 SHA，不用 tag）。既有插件請依下一步保留原 checkout 更新，不要重複安裝或強制替換。來源為公開 GitHub，不需要 GitHub token。此版本固定使用 Paseo runtime `0.11.2-r4-6ed7631fdc1b`；不要升到與 Hermes 不相容的 `0.17.4`。
-4. 更新既有插件時，先由具有附加元件容器 shell 權限的管理者，以同一 Hermes 服務 UID／profile 在原 `/opt/data/plugins/hermes-paseo` 確認 `git status --porcelain --untracked-files=no` 為空，並 `git fetch origin 1636226611225372090017deb583e4c3c9607bc8`。先確認空間足夠容納新 runtime、安裝 cache 及保留的 r3/r2，再將該 SHA 展開到獨立候選來源目錄（例如 `git worktree add --detach <候選路徑> 1636226611225372090017deb583e4c3c9607bc8`）。保持原 `HERMES_HOME`／profile，以 `{}` 作 stdin 執行候選目錄的 `node bin/control.mjs prepare`，預算 480 秒。**退出碼必須為 0，且 JSON 的 `installed` 必須是布林值 `true`，才可執行原插件的 `/paseo stop`。**準備失敗就保留舊 daemon 繼續服務，不修改其身分、設定或回滾資料。成功停止後，在原 checkout 執行 `git merge --ff-only 1636226611225372090017deb583e4c3c9607bc8` 並核對完整 SHA，再從 Agent Connect 執行 **重載 Dashboard → 確認重載**及啟動。保留原 `.git/config`、安裝標記與 plugin-data；不要用 `plugins install --force` 替換 checkout。準備成功不等於新 daemon 健康，仍須另驗啟動、原身分及實際對話。
+3. 進入 Hermes → **Plugins**，在 Git URL or owner/repo 填入 `WOOWTECH/hermes-paseo-plugin`，核對來源及權限提示後安裝並啟用。要可重現地**新安裝**目前公開的 `0.1.5-rc.5`，可在附加元件容器內以 Hermes 服務帳號執行 `hermes plugins install WOOWTECH/hermes-paseo-plugin --ref 862c154e49e3f43efbfc339aca8b348eb0c3d09e --enable`（完整 SHA，不用 tag）。既有插件請依下一步保留原 checkout 更新，不要重複安裝或強制替換。來源為公開 GitHub，不需要 GitHub token。此版本固定使用 Paseo runtime `0.11.2-r4-6ed7631fdc1b`；不要升到與 Hermes 不相容的 `0.17.4`。
+4. 更新既有插件時，先由具有附加元件容器 shell 權限的管理者，以同一 Hermes 服務 UID／profile 在原 `/opt/data/plugins/hermes-paseo` 確認 `git status --porcelain --untracked-files=no` 為空，並 `git fetch origin 862c154e49e3f43efbfc339aca8b348eb0c3d09e`。先確認空間足夠容納新 runtime、安裝 cache 及保留的 r3/r2，再將該 SHA 展開到獨立候選來源目錄（例如 `git worktree add --detach <候選路徑> 862c154e49e3f43efbfc339aca8b348eb0c3d09e`）。保持原 `HERMES_HOME`／profile，以 `{}` 作 stdin 執行候選目錄的 `node bin/control.mjs prepare`，預算 480 秒。**退出碼必須為 0，且 JSON 的 `installed` 必須是布林值 `true`，才可執行原插件的 `/paseo stop`。**準備失敗就保留舊 daemon 繼續服務，不修改其身分、設定或回滾資料。成功停止後，在原 checkout 執行 `git merge --ff-only 862c154e49e3f43efbfc339aca8b348eb0c3d09e` 並核對完整 SHA，再從 Agent Connect 執行 **重載 Dashboard → 確認重載**及啟動。保留原 `.git/config`、安裝標記與 plugin-data；不要用 `plugins install --force` 替換 checkout。準備成功不等於新 daemon 健康，仍須另驗啟動、原身分及實際對話。
 5. 點 **Agent Connect**。啟用後主機會自動啟動 Paseo，首次需下載 runtime，通常約一分鐘，網路慢時更久；請等頁面顯示已啟動再繼續。Hermes 0.23.6 會在第一次使用時自動載入插件後端，通常**不需要重載 Dashboard**。只有頁面持續顯示「外掛 API 尚未載入」時，才在此頁點 **重載 Dashboard → 確認重載**；等頁面恢復，不需進入 PaaS 或重新啟動整台 HA。
 6. 待 runtime 下載及啟動完成，產生配對連結，再點 **開啟 Agent Connect**。Paseo 官方介面在新分頁開啟；配對連結具有存取能力，請勿公開貼出。
 7. 在官方 Paseo 按 **Connect** 完成配對。全新裝置若顯示 **No projects yet**，先按 **Add project → New directory**，父目錄填 `/opt/data`，按 **Use this parent**，再填自己的專案目錄名稱並按 Enter；也可用 **Search for directory** 選已有目錄。目錄位於 Hermes 主機，不是目前瀏覽器的電腦。
@@ -295,7 +295,7 @@ or phone receipt. Device Access scopes stay ungranted unless separately chosen.
 
 停用或移除插件時，從 Hermes 原生 Plugins 頁操作，主機先停止插件擁有的 Paseo daemon。從 CLI 移除時請先執行 `/paseo stop`。手動停止狀態、配對、模型登入與對話保存在 `/opt/data`，附加元件重啟會保留。原生 `file` 工具集需管理者另行開啟，安裝插件不會自動擴大模型權限。
 
-0.1.19 起，從 HA 側欄（Ingress）開啟時，即使 `paseo_ingress_url` 留空，原生 Plugins 頁的 **Disable** 與 **Delete** 也能停止並移除插件：nginx 的 Ingress 入口（只有 Supervisor 連得到）會在每個請求附上每次啟動重新產生的證明，主機介面核對證明、瀏覽器來源等於 HA 轉送的 `X-Forwarded-Proto://X-Forwarded-Host`，且沒有跨站的 Fetch Metadata，才放行。仍須先登入 Hermes。配對、啟動、設定與重載不受影響，從側欄配對仍要填 `paseo_ingress_url`。證明的標頭名稱是 `X-Forwarded-Woow-Ingress-Proof`：Hermes 核心把側欄請求轉給會員存的遠端 gateway 時，會丟掉所有 `x-forwarded-*` 標頭，所以證明不會離開這台機器。內附的主機介面是插件 `0.1.5-rc.5` **候選版**（commit `f2867ffb427f16e8c10cc4db42035bab93494f43`，尚未正式發布）的原檔，沒有本地修補。Agent Connect 頁的「停止服務」按鈕屬於插件，由會員自己安裝：插件 rc.5 候選版涵蓋 https 或 localhost 入口，也認得同一個證明；在裝上含這項檢查的插件正式版之前，純 http 側欄沒填 `paseo_ingress_url` 時這個按鈕會回 403，請改用原生 Disable（會先停掉 daemon），或填好 `paseo_ingress_url`。
+0.1.19 起，從 HA 側欄（Ingress）開啟時，即使 `paseo_ingress_url` 留空，原生 Plugins 頁的 **Disable** 與 **Delete** 也能停止並移除插件：nginx 的 Ingress 入口（只有 Supervisor 連得到）會在每個請求附上每次啟動重新產生的證明，主機介面核對證明、瀏覽器來源等於 HA 轉送的 `X-Forwarded-Proto://X-Forwarded-Host`，且沒有跨站的 Fetch Metadata，才放行。仍須先登入 Hermes。配對、啟動、設定與重載不受影響，從側欄配對仍要填 `paseo_ingress_url`。證明的標頭名稱是 `X-Forwarded-Woow-Ingress-Proof`：Hermes 核心把側欄請求轉給會員存的遠端 gateway 時，會丟掉所有 `x-forwarded-*` 標頭，所以證明不會離開這台機器。內附的主機介面是已發布插件 `v0.1.5-rc.5`（commit `862c154e49e3f43efbfc339aca8b348eb0c3d09e`）的原檔，沒有本地修補。Agent Connect 頁的「停止服務」按鈕屬於插件，由會員自己安裝：插件 rc.5 涵蓋 https 或 localhost 入口，也認得同一個證明；在插件更新到 rc.5 之前，純 http 側欄沒填 `paseo_ingress_url` 時這個按鈕會回 403，請改用原生 Disable（會先停掉 daemon），或填好 `paseo_ingress_url`。
 
 若配對／重載回報拒絕，先確認 `paseo_ingress_url` 的 scheme、主機與 port 全部符合目前瀏覽器網址，並重新啟動附加元件使設定生效。不要關閉來源驗證或把 ingress token 填進設定。錯誤或缺少模型憑證、額度不足，不會因重載 Dashboard 而修復。
 

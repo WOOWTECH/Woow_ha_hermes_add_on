@@ -14,9 +14,9 @@
 配對仍要填 `paseo_ingress_url`。Hermes 核心、映像基底、選項、port 都沒變，
 0.1.18 升至此版應保留既有登入、對話、設定及配對資料。
 
-內附的主機介面是 Agent Connect `0.1.5-rc.5` **候選版**（commit
-`f2867ffb427f16e8c10cc4db42035bab93494f43`，尚未正式發布）的原檔。Agent Connect
-頁的「停止服務」按鈕屬於插件本身：純 http 側欄要等裝上含同一個證明檢查的插件正式版；
+內附的主機介面是已發布 Agent Connect `v0.1.5-rc.5`（commit
+`862c154e49e3f43efbfc339aca8b348eb0c3d09e`）的原檔。Agent Connect
+頁的「停止服務」按鈕屬於插件本身：純 http 側欄要把插件更新到 rc.5（含同一個證明檢查）；
 在那之前請用原生 Disable（會先停掉 daemon），或填好 `paseo_ingress_url`。說明見
 [DOCS](DOCS.md#paseo-remote-plugin-ha-ingress)。
 
@@ -99,7 +99,7 @@ https://github.com/WOOWTECH/Woow_HA_App_Store
 - **Skills**：內建與自訂 skill，並可從 skill hub 安裝。
 - **OpenAI 相容 API**：`/v1/chat/completions`、`/v1/responses`，支援串流。
 - **Webhook**：外部服務（GitHub、GitLab 等）以 HMAC 簽章觸發 agent。
-- **Agent Connect（Paseo）遠端對話**（0.1.11 起）：在 Plugins 安裝 `WOOWTECH/hermes-paseo-plugin`（建議目前公開的 `v0.1.5-rc.4`），啟用後開啟三種部署目標的配對導引；通常不需要重載，必要時可直接在 Dashboard 重載。首次使用會下載固定的 Paseo runtime `0.11.2-r4-6ed7631fdc1b`，模型帳號仍在 Hermes 設定。完整步驟見 [DOCS](DOCS.md#paseo-remote-plugin-ha-ingress)。
+- **Agent Connect（Paseo）遠端對話**（0.1.11 起）：在 Plugins 安裝 `WOOWTECH/hermes-paseo-plugin`（建議目前公開的 `v0.1.5-rc.5`），啟用後開啟三種部署目標的配對導引；通常不需要重載，必要時可直接在 Dashboard 重載。首次使用會下載固定的 Paseo runtime `0.11.2-r4-6ed7631fdc1b`，模型帳號仍在 Hermes 設定。完整步驟見 [DOCS](DOCS.md#paseo-remote-plugin-ha-ingress)。
 
 本 add-on 直接以 Nous Research 官方 `nousresearch/hermes-agent:v0.23.6` 映像為基底；[Dockerfile](Dockerfile) 將來源固定至上游 index digest `sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`。工具精簡與封裝流程承襲 [Woow_podman_hermes](https://github.com/WOOWTECH/Woow_podman_hermes) 的 `slim` 設計，再加入 Home Assistant add-on 與 HA Ingress 所需的轉接層。
 
