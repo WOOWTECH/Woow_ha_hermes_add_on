@@ -42,14 +42,18 @@ jobs:
           python-version: "3.13"
 
       - name: Install test dependencies
-        run: pip install pyyaml pillow "aiohttp==3.14.3"
+        # fastapi/starlette/httpx as pinned by Hermes 0.23.6 (uv.lock), for the
+        # vendored Paseo host adapter's Ingress proof tests.
+        run: pip install pyyaml pillow "aiohttp==3.14.3" "fastapi==0.133.1" "starlette==1.9.0" "httpx==0.28.1"
 
       - name: Run unit tests
         working-directory: hermes
         run: |
           python3 test/test-config-contract.py
+          python3 test/test-backup-exclude-contract.py
           python3 test/test-paseo-origin.py
           python3 test/test-paseo-vendor.py
+          python3 test/test-ingress-proof.py
           python3 test/test-exec-boundary.py
           python3 test/test-scoped-prompt-gc.py
           python3 test/test-scoped-prompt-gc-patch.py
@@ -114,6 +118,13 @@ jobs:
             ha-hermes-candidate:smoke /tests/test/test-scoped-prompt-gc-storage.py
       - name: Check approval gate
         run: docker run --rm --network none -v "${PWD}/hermes/test:/t:ro" --entrypoint /opt/hermes/.venv/bin/python ha-hermes-candidate:smoke /t/test-approval-gate.py
+      - name: Check Hermes core does not relay the Ingress proof to other gateways
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 \
+            -e PYTHONDONTWRITEBYTECODE=1 -e HERMES_HOME=/tmp/hermes-test-home \
+            -v "${PWD}/hermes/test:/t:ro" --entrypoint /opt/hermes/.venv/bin/python \
+            ha-hermes-candidate:smoke /t/test-core-relay-drops-proof-image.py
 
       - name: Check restored application ownership
         run: |
