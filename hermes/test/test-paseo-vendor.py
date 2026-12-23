@@ -20,7 +20,7 @@ assert pin['sha256']=={
  'profile_lifecycle.py':'3768bc96572512eb8040231641fe16d39611dd9e8b16153c79d31584c0ab1b55',
  'resource_limits.py':'2195c5b2c5a88f6ddc81c24fe606b6a1911b1d7a2be6f48cc7eb86350f37512d',
 }
-# 0.1.19: the rc.5 candidate's host files, byte-identical to the plugin branch head
+# 0.1.19: published v0.1.5-rc.5 host files, byte-identical to tag 862c154e
 # (no local patch). dashboard_control.py carries the HA Ingress proof check upstream;
 # the other three are byte-identical to rc.4.
 for name,digest in pin['sha256'].items():

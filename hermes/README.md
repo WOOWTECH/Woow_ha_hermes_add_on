@@ -157,7 +157,7 @@ HA 無法限制單一 add-on 的記憶體。啟動時可用記憶體不足 4 GB�
 | Gateway API 金鑰（`api_server_key`） | `8642` API 的 Bearer 金鑰，留空則自動產生 |
 | Webhook 密鑰（`webhook_secret`） | `8644` webhook 的 HMAC 密鑰，留空則自動產生 |
 | 儀表板公開網址（`public_url`） | MCP OAuth 登入完成後導回的網址。留空則為 `http://<HA IP>:9119`，只在區網有效。**不要填 HA 側邊欄網址** |
-| Paseo 的 HA 網址（`paseo_ingress_url`） | 從 HA 側邊欄使用 Paseo 時，填瀏覽器開啟 HA 的來源，例如 `https://ha.example.com`。只含協定、主機與選用 port，不含 Ingress 路徑；這是額外允許的來源，`public_url` 仍供區網與 OAuth 使用。更改 add-on 選項後需重啟一次。 |
+| Paseo 的 HA 網址（`paseo_ingress_url`） | 從 HA 側邊欄使用 Paseo 時，填瀏覽器開啟 HA 的來源，例如 `https://ha.example.com`。只含協定、主機與選用 port，不含 Ingress 路徑；這是額外允許的來源，`public_url` 仍供區網與 OAuth 使用。更改 add-on 選項後需重啟一次。建議在安裝 Agent Connect 插件**之前**設好；目前只能填一個入口，從側欄配對只能用這個入口。0.1.19 起不填也能從 HA 側欄用原生 Disable／Delete 停用、移除插件；仍在 0.1.18 時沒設就安裝會「裝得上、拆不掉」，純 http 入口（含區網 `9119`）無法從介面移除插件，處理方法見 [DOCS](DOCS.md#agent-connect-cannot-remove)。 |
 | MiniMax / OpenRouter API 金鑰、GitHub token | 只有在這裡修改時才寫入 Hermes，在儀表板 **Keys** 頁改的值不會在重啟時被覆蓋 |
 | 額外環境變數（`env_vars`） | 進階設定，傳給所有 Hermes 程序。`HERMES_HOME`、`PATH`、`SUPERVISOR_TOKEN` 等保留名稱會被略過 |
 
