@@ -107,8 +107,11 @@ skills, plugins, settings and keys come back from the backup. Python packages th
 the installation (optional provider extras, plugin dependencies) are not in the backup: they are
 installed again when they are needed, which needs network access. The same goes for Agent
 Connect: its next start installs its runtime again (a few minutes, network access needed) and keeps
-its pairing and settings. Without network it retries with growing delays and, after eight failed
-attempts, waits until you start it again from its page.
+its pairing and settings. Without network it retries with growing delays (30 seconds up to 15
+minutes) and, after nine failed attempts in a row, waits until you start it again from its page.
+The retries only last while the add-on keeps running: if Home Assistant or the add-on restarts
+after a failed attempt, Agent Connect shows an error and does not try again by itself; start it
+from its page once the network is back.
 
 A restored add-on starts with the options stored in the backup, including the dashboard password,
 the Gateway API key and the webhook secret. After restoring a backup on another machine, change

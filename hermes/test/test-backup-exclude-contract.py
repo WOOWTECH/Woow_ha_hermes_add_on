@@ -26,6 +26,9 @@ import yaml
 
 ADDON = pathlib.Path(__file__).resolve().parent.parent
 PATTERNS = yaml.safe_load((ADDON / "config.yaml").read_text())["backup_exclude"]
+# backup_exclude as released in 0.1.18, before the runtime pattern.
+PATTERNS_0118 = ["**/logs", "**/lazy-packages", "**/.cache", "**/.npm", "**/cache/uv",
+                 "**/installs/*/environments", "**/installs/*/facts.json"]
 FIXTURE = json.loads((ADDON / "test/fixtures/backup-exclude/agent-connect-runtime.json").read_text())
 SLUG = "1b7b4ce7_woow-hermes"
 RUNTIME = "config/plugin-data/hermes-paseo/runtime"
@@ -150,9 +153,9 @@ class AgentConnectRuntime(unittest.TestCase):
             kept_names = {p for p, _ in kept}
             for path, _kind in FIXTURE["kept"]:
                 self.assertIn(path, kept_names)
-        # Without the new pattern the same walk keeps all 21 links: the defect this guards against.
-        before = [p for p in PATTERNS if p != "**/plugin-data/hermes-paseo/runtime"]
-        self.assertEqual(len([p for p, kind in walk(entries, before) if kind == "l"]), 21)
+        # With the seven 0.1.18 patterns the same walk keeps all 21 links: the defect this guards
+        # against. Compared with that fixed list, so a later unrelated pattern does not break it.
+        self.assertEqual(len([p for p, kind in walk(entries, PATTERNS_0118) if kind == "l"]), 21)
 
     def test_supervisor_matching_rules_as_documented(self):
         # "**" is one segment and a relative pattern matches from the right.
