@@ -115,7 +115,9 @@ so the backup holds a single-file database. It only does so when no process stil
 open, when Hermes did not report a database problem during this run, and when the database with
 its log passes SQLite's `quick_check`; otherwise it leaves the files exactly as they are and says
 why in the add-on log (lines starting with `[woow-state-checkpoint]`). It never deletes the log file
-itself; SQLite does that after a successful write-back.
+itself; SQLite does that after a successful write-back. Since 0.1.22 every stop also adds one line
+to `logs/woow-state-checkpoint.log` in the add-on config folder (time, image version, exit code and
+the result), so you can check afterwards that it ran; the file is moved to `.1` past 256 KiB.
 
 Before each write-back the hook copies `state.db`, `state.db-wal` and `state.db-shm` to
 `/addon_configs/<slug>/.woow-wal-rescue/routine/latest` (`/opt/data/...` in the container). Only the
@@ -152,9 +154,28 @@ the log warns when less than 4 GiB is available at start.
 
 ## Upgrading to add-on 0.1.22
 
-Nothing in the image changes except the version: Hermes core, base image,
-options, ports and the four Agent Connect host files stay as in 0.1.21 (the host
-files of `v0.1.5-rc.5` and `v0.1.5-rc.6` are byte-identical). The add-on now
+Hermes core, base image, options, ports and the four Agent Connect host files stay
+as in 0.1.21 (the host files of `v0.1.5-rc.5` and `v0.1.5-rc.6` are
+byte-identical). What changes:
+
+- **The first start of 0.1.22 writes five defaults once** for every key that has
+  no value: the webhook receiver on (port 8644 or `WEBHOOK_PORT`), web search
+  `ddgs`, extraction `parallel`, browser `off` (the built-in browser). They were
+  meant to be set but were not on Hermes 0.23.6 (a notice on stderr was read as a
+  value). A value you set yourself is kept. This runs before the dashboard starts,
+  about 15-30 s once.
+- **A plugin installed in the first minute of a new add-on stays enabled.** Before,
+  the add-on's own one-time setup could turn it off again right after the dashboard
+  said "enabled", and it had to be enabled once more. That setup now runs before the
+  dashboard starts (a new add-on's first start takes about 45 s longer).
+- **Slow starts are not restarted by the watchdog.** The image has a health check
+  (the watchdog's own TCP check of port 9119): the add-on stays in "startup" until
+  the dashboard answers, and the watchdog only checks it after that. A start that
+  never answers is still restarted, after about 13 minutes.
+- **The stop hook leaves a line in `logs/woow-state-checkpoint.log`** (in the
+  add-on config folder) at every stop, see [Data](#state-db-stop-hook).
+
+The add-on now
 recommends Agent Connect `v0.1.5-rc.6` with Paseo runtime
 `0.11.2-r5-fbfb05455059`: Paseo stays 0.11.2, only `hono` and
 `@hono/node-server` move to fixed versions. The full plugin commit is written in
@@ -339,7 +360,7 @@ or phone receipt. Device Access scopes stay ungranted unless separately chosen.
 
 1. 更新附加元件並確認啟動正常。若從 HA 側欄使用 Paseo，在此附加元件的「設定」填入 **Paseo 的 Home Assistant 網址**（`paseo_ingress_url`），值是瀏覽器網址列上的協定＋主機＋埠，例如 `https://ha.example.com` 或 `http://homeassistant.local:8123`。這必須是瀏覽器實際開啟 HA 的來源，不含 `/lovelace`、`/api/hassio_ingress/…`、帳密、query 或 fragment。保存後重啟此附加元件一次，再重新整理 HA 頁面。
 2. 保留 **儀表板公開網址**（`public_url`）供 LAN 及 MCP OAuth 使用。兩個入口不同時，不要用 HA 網址取代它。僅使用 LAN Dashboard 時可以留空 `paseo_ingress_url`；區網 Dashboard 的來源由儀表板公開網址決定，留空時就是 `http://<HA IP>:9119`。注意區網 Dashboard 是純 http，沒有 nginx 的 Ingress 證明：0.1.19 內附的主機介面接受沒有 Fetch Metadata、但來源與儀表板公開網址完全相同的原生 Disable／Delete（這條路徑沒有實機驗證）；在 0.1.18 上會回 403，移除插件要靠安裝前做的部分備份還原，所以 0.1.18 只用區網 Dashboard 也要先做第 0 步的備份。
-3. 進入 Hermes → **Plugins**，在 Git URL or owner/repo 填入 `WOOWTECH/hermes-paseo-plugin`，核對來源及權限提示後安裝並啟用。此版建議插件 `v0.1.5-rc.6`；它的完整 commit 只寫在 [`vendor/paseo/PROVENANCE.json`](https://github.com/WOOWTECH/Woow_ha_hermes_add_on/blob/v0.1.22/hermes/vendor/paseo/PROVENANCE.json) 的 `commit`，以下寫成 `<rc6>`（40 碼完整 SHA，不用 tag）。要可重現地**新安裝**，可在附加元件容器內以 Hermes 服務帳號執行 `hermes plugins install WOOWTECH/hermes-paseo-plugin --ref <rc6> --enable`。全新安裝後若插件卡片仍顯示停用（2026-12-27 在全新的 add-on 上見過一次，原因還沒查），在 Plugins 頁按一次 **Enable**。既有插件請依下一步保留原 checkout 更新，不要重複安裝或強制替換。來源為公開 GitHub，不需要 GitHub token。此版本固定使用 Paseo runtime `0.11.2-r5-fbfb05455059`（Paseo 仍是 0.11.2）；不要升到與 Hermes 不相容的 `0.17.4`。第一次啟用時 `/opt/data` 要有至少 1536 MiB 可用空間。
+3. 進入 Hermes → **Plugins**，在 Git URL or owner/repo 填入 `WOOWTECH/hermes-paseo-plugin`，核對來源及權限提示後安裝並啟用。此版建議插件 `v0.1.5-rc.6`；它的完整 commit 只寫在 [`vendor/paseo/PROVENANCE.json`](https://github.com/WOOWTECH/Woow_ha_hermes_add_on/blob/v0.1.22/hermes/vendor/paseo/PROVENANCE.json) 的 `commit`，以下寫成 `<rc6>`（40 碼完整 SHA，不用 tag）。要可重現地**新安裝**，可在附加元件容器內以 Hermes 服務帳號執行 `hermes plugins install WOOWTECH/hermes-paseo-plugin --ref <rc6> --enable`。0.1.21 以前，在全新 add-on 第一次啟動的頭一分鐘內安裝，插件可能回報已啟用、卡片卻顯示停用，要再按一次 **Enable**（原因：add-on 自己的一次性設定在 Dashboard 起來之後才整份寫回設定檔）；0.1.22 起這個設定改在 Dashboard 啟動之前做完，已修好，不用再補按。既有插件請依下一步保留原 checkout 更新，不要重複安裝或強制替換。來源為公開 GitHub，不需要 GitHub token。此版本固定使用 Paseo runtime `0.11.2-r5-fbfb05455059`（Paseo 仍是 0.11.2）；不要升到與 Hermes 不相容的 `0.17.4`。第一次啟用時 `/opt/data` 要有至少 1536 MiB 可用空間。
 4. 更新既有插件時，先由具有附加元件容器 shell 權限的管理者，以同一 Hermes 服務 UID／profile 在原 `/opt/data/plugins/hermes-paseo` 確認 `git status --porcelain --untracked-files=no` 為空，並 `git fetch origin <rc6>`。先確認空間：rc.6 在執行中的 r4 旁邊另裝 r5，r3／r2 一律保留，`df -m /opt/data` 至少要有 **1536 MiB** 可用；不足時準備會回報 `INSUFFICIENT_DISK`（`requiredMiB`／`availableMiB`），舊 daemon 不受影響、插件留在 rc.5，騰出空間後再準備。再將該 SHA 展開到獨立候選來源目錄（例如 `git worktree add --detach <候選路徑> <rc6>`）。保持原 `HERMES_HOME`／profile，以 `{}` 作 stdin 執行候選目錄的 `node bin/control.mjs prepare`，預算 480 秒。**退出碼必須為 0，且 JSON 的 `installed` 必須是布林值 `true`，才可執行原插件的 `/paseo stop`（rc.4／rc.5 啟動的 daemon 由原插件自己的 r4 模組停止）。**準備失敗就保留舊 daemon 繼續服務，不修改其身分、設定或回滾資料。成功停止後，在原 checkout 執行 `git merge --ff-only <rc6>` 並核對完整 SHA，再從 Agent Connect 執行 **重載 Dashboard → 確認重載**及啟動。保留原 `.git/config`、安裝標記與 plugin-data；不要用 `plugins install --force` 替換 checkout。準備成功不等於新 daemon 健康，仍須另驗啟動、原身分及實際對話。
 5. 點 **Agent Connect**。啟用後主機會自動啟動 Paseo，首次需下載 runtime，通常約一分鐘，網路慢時更久；請等頁面顯示已啟動再繼續。Hermes 0.23.6 會在第一次使用時自動載入插件後端，通常**不需要重載 Dashboard**。只有頁面持續顯示「外掛 API 尚未載入」時，才在此頁點 **重載 Dashboard → 確認重載**；等頁面恢復，不需進入 PaaS 或重新啟動整台 HA。
 6. 待 runtime 下載及啟動完成，產生配對連結，再點 **開啟 Agent Connect**。Paseo 官方介面在新分頁開啟；配對連結具有存取能力，請勿公開貼出。
