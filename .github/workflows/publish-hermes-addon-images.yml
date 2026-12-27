@@ -51,6 +51,7 @@ jobs:
         run: |
           python3 test/test-config-contract.py
           python3 test/test-backup-exclude-contract.py
+          python3 test/test-state-checkpoint.py
           python3 test/test-paseo-origin.py
           python3 test/test-paseo-vendor.py
           python3 test/test-ingress-proof.py
@@ -73,7 +74,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space
@@ -109,6 +110,19 @@ jobs:
           image: ha-hermes-candidate:smoke
       - name: Check real image exec boundary and normal s6 boot
         run: python3 hermes/test/test-exec-boundary-image.py ha-hermes-candidate:smoke
+      # 0.1.21 stop hook: the unit tests again with the image's Python and SQLite, as root, so the
+      # hook drops to hermes itself; then the installed cont-finish file with its real paths.
+      - name: Check the state.db stop hook in the image (root, image SQLite)
+        run: |
+          docker run --rm --network none --user 0:0 --security-opt no-new-privileges \
+            --memory 512m --cpus 1 --pids-limit 64 \
+            -e PYTHONDONTWRITEBYTECODE=1 -e WOOW_TEST_INSTALLED=1 \
+            -v "${PWD}/hermes:/tests:ro" --entrypoint /opt/hermes/.venv/bin/python3 \
+            ha-hermes-candidate:smoke /tests/test/test-state-checkpoint.py
+      # Start, write through Hermes, `docker stop -t 60`, look: 20 times on one data volume.
+      - name: Stop test (20 stops, WAL left and stop seconds)
+        timeout-minutes: 30
+        run: python3 hermes/test/test-stop-checkpoint-image.py ha-hermes-candidate:smoke --cycles 20
       - name: Check scoped prompt GC with the real image storage backend
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \

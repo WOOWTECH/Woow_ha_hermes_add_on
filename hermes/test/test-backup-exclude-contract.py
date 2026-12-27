@@ -32,6 +32,9 @@ PATTERNS_0118 = ["**/logs", "**/lazy-packages", "**/.cache", "**/.npm", "**/cach
 FIXTURE = json.loads((ADDON / "test/fixtures/backup-exclude/agent-connect-runtime.json").read_text())
 SLUG = "1b7b4ce7_woow-hermes"
 RUNTIME = "config/plugin-data/hermes-paseo/runtime"
+# In the fixture's kept list (the 0.1.19 rules kept it); left out since 0.1.21, like **/logs.
+DAEMON_LOG = "config/plugin-data/hermes-paseo/daemon/daemon.log"
+MEMBER = [(p, k) for p, k in FIXTURE["kept"] if p != DAEMON_LOG]
 # Current Supervisor and the layout before the apps rename; the result must not depend on it.
 ROOTS = (
     {"config": PurePosixPath("/data/app_configs") / SLUG, "data": PurePosixPath("/data/apps/data") / SLUG},
@@ -76,6 +79,74 @@ def walk(entries, patterns=PATTERNS, roots=ROOTS[0]):
     return kept
 
 
+# 0.1.21: Hermes' TMPDIR, the plugin catalogue cache, the Agent Connect daemon log and the stop
+# hook's routine copy of state.db. Store install, local install, and the layout before the apps rename.
+SLUGS = (SLUG, "local_woow-hermes")
+LAYOUTS = ("/data/app_configs", "/data/addon_configs")
+LEFT_OUT_0121 = {
+    "config/cache/scratch": "config/cache/scratch",
+    "config/cache/scratch/tmpk2j1/upload.bin": "config/cache/scratch",
+    "config/cache/plugin-catalog.json": "config/cache/plugin-catalog.json",
+    DAEMON_LOG: DAEMON_LOG,
+    "config/profiles/work/plugin-data/hermes-paseo/daemon/daemon.log":
+        "config/profiles/work/plugin-data/hermes-paseo/daemon/daemon.log",
+    "config/.woow-wal-rescue/routine": "config/.woow-wal-rescue/routine",
+    "config/.woow-wal-rescue/routine/latest/state.db": "config/.woow-wal-rescue/routine",
+    "config/.woow-wal-rescue/routine/.staging-41/state.db-wal": "config/.woow-wal-rescue/routine",
+}
+KEPT_0121 = (
+    # The member's media sits next to the caches; never "**/cache".
+    "config/cache", "config/cache/images/photo.png", "config/cache/audio/note.ogg",
+    "config/cache/documents/report.pdf", "config/cache/videos/clip.mp4", "config/cache/screenshots/s.png",
+    # Offline fallback for the model list; kept on purpose.
+    "config/models_dev_cache.json",
+    # Same names elsewhere: the member's workspace, another plugin, a scratch file at the top.
+    "config/workspace/cache/scratch/notes.md", "config/workspace/cache/plugin-catalog.json",
+    "config/plugin-data/other/daemon/daemon.log", "config/scratch/a.txt",
+    # Agent Connect identity and pairing next to the log.
+    "config/plugin-data/hermes-paseo/daemon/daemon-keypair.json",
+    "config/plugin-data/hermes-paseo/daemon/config.json",
+    "config/plugin-data/hermes-paseo/daemon/server-id",
+    # The rescue folder itself and a copy held as evidence of a Hermes quarantine.
+    "config/.woow-wal-rescue", "config/.woow-wal-rescue/held/state.db",
+    "config/.woow-wal-rescue/held/state.db-wal", "config/.woow-wal-rescue/held/REASON.txt",
+    "config/state.db", "config/state.db-wal",
+    # Known limit (not a promise): another profile's scratch is not anchored and stays.
+    "config/profiles/work/cache/scratch/x",
+)
+
+
+class Patterns0121(unittest.TestCase):
+    def roots(self):
+        for layout in LAYOUTS:
+            for slug in SLUGS:
+                yield {"config": PurePosixPath(layout) / slug, "data": PurePosixPath("/data/apps/data") / slug}
+
+    def test_listed_once_and_whole_directories(self):
+        for pattern in ("**/*_woow-hermes/cache/scratch", "**/*_woow-hermes/cache/plugin-catalog.json",
+                        "**/plugin-data/hermes-paseo/daemon/daemon.log",
+                        "**/*_woow-hermes/.woow-wal-rescue/routine"):
+            self.assertEqual(PATTERNS.count(pattern), 1, pattern)
+
+    def test_left_out(self):
+        for roots in self.roots():
+            for path, at in LEFT_OUT_0121.items():
+                with self.subTest(path=path, root=str(roots["config"])):
+                    self.assertEqual(excluded_at(path, roots=roots), at)
+
+    def test_kept(self):
+        for roots in self.roots():
+            for path in KEPT_0121:
+                with self.subTest(path=path, root=str(roots["config"])):
+                    self.assertIsNone(excluded_at(path, roots=roots))
+
+    def test_not_anchored_to_another_folder_named_like_the_addon(self):
+        # Only the add-on's own folder: a different add-on's config folder keeps its cache/scratch.
+        roots = {"config": PurePosixPath("/data/app_configs/1b7b4ce7_other-addon"), "data": None}
+        self.assertIsNone(excluded_at("config/cache/scratch/x", roots=roots))
+        self.assertIsNone(excluded_at("config/.woow-wal-rescue/routine/latest/state.db", roots=roots))
+
+
 class AgentConnectRuntime(unittest.TestCase):
     def test_pattern_is_listed_and_prunes_whole_directories(self):
         self.assertIn("**/plugin-data/hermes-paseo/runtime", PATTERNS)
@@ -104,11 +175,13 @@ class AgentConnectRuntime(unittest.TestCase):
                     self.assertEqual(excluded_at(path, roots=roots), RUNTIME)
 
     def test_member_data_and_plugin_code_stay(self):
+        self.assertEqual(len(MEMBER), len(FIXTURE["kept"]) - 1)
         for roots in ROOTS:
-            for path, _kind in FIXTURE["kept"]:
+            for path, _kind in MEMBER:
                 with self.subTest(path=path, root=str(roots["config"])):
                     self.assertIsNone(excluded_at(path, roots=roots))
-        names = {path for path, _ in FIXTURE["kept"]}
+            self.assertEqual(excluded_at(DAEMON_LOG, roots=roots), DAEMON_LOG)
+        names = {path for path, _ in MEMBER}
         # What the member would lose: the daemon identity and pairing, the plugin state and choices,
         # and the plugin code with the lockfile its next start installs from.
         for path in ("config/plugin-data/hermes-paseo/daemon/daemon-keypair.json",
@@ -151,8 +224,10 @@ class AgentConnectRuntime(unittest.TestCase):
             self.assertFalse([p for p, kind in kept if kind == "l"])
             self.assertFalse([p for p, _ in kept if p == RUNTIME or p.startswith(RUNTIME + "/")])
             kept_names = {p for p, _ in kept}
-            for path, _kind in FIXTURE["kept"]:
+            for path, _kind in MEMBER:
                 self.assertIn(path, kept_names)
+            # Nothing else goes: the runtime and (0.1.21) the daemon log are all that is left out.
+            self.assertEqual({p for p, _ in FIXTURE["kept"]} - kept_names, {DAEMON_LOG})
         # With the seven 0.1.18 patterns the same walk keeps all 21 links: the defect this guards
         # against. Compared with that fixed list, so a later unrelated pattern does not break it.
         self.assertEqual(len([p for p, kind in walk(entries, PATTERNS_0118) if kind == "l"]), 21)

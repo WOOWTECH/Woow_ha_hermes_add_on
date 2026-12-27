@@ -1,5 +1,5 @@
 name: Woow Hermes Agent
-version: 0.1.20
+version: 0.1.21
 slug: woow-hermes
 description: Hermes Agent (NousResearch) with the dashboard in the HA sidebar and on the LAN, plus the OpenAI-compatible API and webhooks for Cloudflare Tunnel
 url: https://github.com/WOOWTECH/Woow_ha_hermes_add_on
@@ -57,6 +57,20 @@ backup_exclude:
   # keys and settings next to it (plugin-data/hermes-paseo/...) stay in the
   # backup. test/test-backup-exclude-contract.py replays this on a real backup.
   - "**/plugin-data/hermes-paseo/runtime"
+  # Added in 0.1.21. "*_woow-hermes" is the add-on's own config folder ("<repo>_woow-hermes" or
+  # "local_woow-hermes"), so a member's folder of the same name deeper down stays in the backup.
+  # Hermes' TMPDIR for all its processes: cleared when idle, occasionally large.
+  - "**/*_woow-hermes/cache/scratch"
+  # Cache of the official plugin catalogue (refreshed every 6 hours; fetched again when needed).
+  # The media folders next to it (cache/images, audio, documents, ...) are the member's and stay.
+  - "**/*_woow-hermes/cache/plugin-catalog.json"
+  # The Agent Connect daemon's log, like **/logs. Its keys, config and server-id stay.
+  - "**/plugin-data/hermes-paseo/daemon/daemon.log"
+  # The stop hook's routine copy of state.db, -wal and -shm, taken before each checkpoint and
+  # replaced at the next one. It doubles the database, and after a good checkpoint state.db holds
+  # the same data; recovery from it happens on this machine. A copy held because Hermes reported a
+  # quarantine (.woow-wal-rescue/held) is rare evidence and stays in the backup.
+  - "**/*_woow-hermes/.woow-wal-rescue/routine"
 ports:
   8642/tcp: 8642
   9119/tcp: 9119
