@@ -16,7 +16,7 @@
 # Two steps, each once, each with its own stamp:
 #   * tools/plugins: same commands and the same stamp as /usr/local/bin/woow-provision
 #     (first start of a new add-on only);
-#   * the five defaults of s6-rc.d/woow-provision/run, written only while a key has no
+#   * the four defaults of s6-rc.d/woow-provision/run, written only while a key has no
 #     value. Up to 0.1.21 they were never written: `config get` prints an "install out
 #     of sync (pnpm ...)" notice on stderr and the check read it as a value. The first
 #     start of 0.1.22 writes them for members who already have the add-on, too.
@@ -103,7 +103,6 @@ set_default platforms.webhook.enabled true
 set_default platforms.webhook.extra.port "${WEBHOOK_PORT:-8644}"
 set_default web.search_backend ddgs
 set_default web.extract_backend parallel
-set_default browser.backend off
 if [[ $defaults_ok == 1 ]]; then
     s6-setuidgid hermes touch "$DEFAULTS_STAMP"
 fi

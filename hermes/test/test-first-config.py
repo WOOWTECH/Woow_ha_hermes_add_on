@@ -33,7 +33,9 @@ def defaults(text: str) -> list[str]:
 assert loop_items(TEXT, "t") == loop_items(PROVISION, "t") == ["video", "context_engine"]
 assert loop_items(TEXT, "p") == loop_items(PROVISION, "p") == ["disk-cleanup", "security-guidance"]
 assert 'POLICY_STAMP="$DATA/.woow-policy-v1"' in TEXT and 'POLICY_STAMP="$DATA/.woow-policy-v1"' in PROVISION
-assert defaults(TEXT) == defaults(RUN) and len(defaults(RUN)) == 5, (defaults(TEXT), defaults(RUN))
+assert defaults(TEXT) == defaults(RUN) and len(defaults(RUN)) == 4, (defaults(TEXT), defaults(RUN))
+# browser.backend is gone from Hermes (config v52): no default for it any more.
+assert "browser.backend" not in "\n".join(defaults(TEXT) + defaults(RUN))
 # Both read `config get` from stdout only: its stderr carries the pnpm notice (0.1.21 and earlier read
 # that notice as a value, so the five defaults were never written).
 for name, text in (("035-woow-first-config", TEXT), ("woow-provision/run", RUN)):
@@ -86,7 +88,7 @@ json.dump(cfg, open(cfg_path, "w"))
 SETUIDGID = '#!/bin/sh\nshift\nexec "$@"\n'
 FAKE_PY = '#!/bin/sh\necho "python $*" | tr "\\n" " " >> "$HOME/calls.log"; echo >> "$HOME/calls.log"\n[ "${FAKE_LOCK:-}" = busy ] && exit 1\nexit 0\n'
 FIVE = {"platforms.webhook.enabled": "true", "platforms.webhook.extra.port": "8644", "web.search_backend": "ddgs",
-        "web.extract_backend": "parallel", "browser.backend": "off"}
+        "web.extract_backend": "parallel"}
 
 
 def run(data: pathlib.Path, bindir: pathlib.Path, **env):
@@ -120,11 +122,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert cfg["tools"] == ["video", "context_engine"] and cfg["plugins"] == ["disk-cleanup", "security-guidance"], cfg
     assert {k: cfg.get(k) for k in FIVE} == FIVE, cfg
     assert (data / ".woow-policy-v1").exists() and (data / ".woow-defaults-v1").exists()
-    assert r.stdout.count("[woow-first-config] set ") == 5, r.stdout
+    assert r.stdout.count("[woow-first-config] set ") == 4, r.stdout
     log = calls(data)
     assert log[0].startswith("python -c") and "installer_lock" in log[0] and log[0].rstrip().endswith(" 180"), log[0]
     writes = [c for c in log[1:] if not c.startswith("config get")]
-    assert len(writes) == 9, writes
+    assert len(writes) == 8, writes
 
     # second start: the hook calls hermes not at all (no boot delay; the service checks the defaults after the start)
     r = run(data, bindir)
@@ -132,7 +134,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert calls(data) == []
 
     # a member who already has the add-on (0.1.21 or earlier: tools/plugins stamp there, the five defaults
-    # never written): the first 0.1.22 start writes only the five defaults, once
+    # never written): the first 0.1.22 start writes only the four defaults, once
     data = tmp / "upgrade"; data.mkdir()
     (data / ".woow-policy-v1").touch()
     (data / "config.json").write_text(json.dumps({"tools": ["member-choice"]}))
@@ -144,7 +146,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (data / ".woow-defaults-v1").exists()
     log = calls(data)
     assert not any(c.startswith(("tools ", "plugins ")) for c in log), log
-    assert sum(c.startswith("config set") for c in log) == 5, log
+    assert sum(c.startswith("config set") for c in log) == 4, log
     r = run(data, bindir)
     assert r.returncode == 0 and r.stdout == "" and calls(data) == [], r
 
@@ -164,7 +166,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert r.returncode == 0, r
         assert not (data / ".woow-policy-v1").exists() and (data / ".woow-defaults-v1").exists()
         assert "woow-provision does it after the start" in r.stderr, r.stderr
-        assert config(data)["browser.backend"] == "off"
+        assert config(data)["web.extract_backend"] == "parallel"
         calls(data)
         r = run(data, bindir)
         assert r.returncode == 0 and (data / ".woow-policy-v1").exists(), r
@@ -173,7 +175,7 @@ with tempfile.TemporaryDirectory() as tmp:
     data = tmp / "fail-set"; data.mkdir()
     r = run(data, bindir, FAKE_FAIL="config-set")
     assert r.returncode == 0 and "could not set web.search_backend" in r.stderr, r
-    assert not (data / ".woow-defaults-v1").exists() and config(data)["browser.backend"] == "off"
+    assert not (data / ".woow-defaults-v1").exists() and config(data)["web.extract_backend"] == "parallel"
     calls(data)
     r = run(data, bindir)
     assert r.returncode == 0 and (data / ".woow-defaults-v1").exists() and config(data)["web.search_backend"] == "ddgs", r
@@ -198,7 +200,7 @@ with tempfile.TemporaryDirectory() as tmp:
     data = tmp / "service"; data.mkdir()
     r = subprocess.run(["bash", str(service)], env={"PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(data)},
                        capture_output=True, text=True, timeout=60)
-    assert r.returncode == 0 and r.stdout.count("[woow-provision] set ") == 5, r
+    assert r.returncode == 0 and r.stdout.count("[woow-provision] set ") == 4, r
     assert {k: config(data).get(k) for k in FIVE} == FIVE
     calls(data)
     r = subprocess.run(["bash", str(service)], env={"PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(data)},

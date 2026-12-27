@@ -158,16 +158,16 @@ Hermes core, base image, options, ports and the four Agent Connect host files st
 as in 0.1.21 (the host files of `v0.1.5-rc.5` and `v0.1.5-rc.6` are
 byte-identical). What changes:
 
-- **The first start of 0.1.22 writes five defaults once** for every key that has
+- **The first start of 0.1.22 writes four defaults once** for every key that has
   no value: the webhook receiver on (port 8644 or `WEBHOOK_PORT`), web search
-  `ddgs`, extraction `parallel`, browser `off` (the built-in browser). They were
-  meant to be set but were not on Hermes 0.23.6 (a notice on stderr was read as a
-  value). A value you set yourself is kept. This runs before the dashboard starts,
-  about 15-30 s once.
+  `ddgs`, extraction `parallel`. They were meant to be set but were not on Hermes
+  0.23.6 (a notice on stderr was read as a value). A value you set yourself is
+  kept. This runs before the dashboard starts, about 25 s once. The old
+  `browser.backend: off` default is dropped: Hermes no longer has that setting.
 - **A plugin installed in the first minute of a new add-on stays enabled.** Before,
   the add-on's own one-time setup could turn it off again right after the dashboard
   said "enabled", and it had to be enabled once more. That setup now runs before the
-  dashboard starts (a new add-on's first start takes about 45 s longer).
+  dashboard starts (a new add-on's first start takes about a minute longer).
 - **Slow starts are not restarted by the watchdog.** The image has a health check
   (the watchdog's own TCP check of port 9119): the add-on stays in "startup" until
   the dashboard answers, and the watchdog only checks it after that. A start that
