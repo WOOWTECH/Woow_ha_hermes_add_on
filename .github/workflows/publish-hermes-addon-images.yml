@@ -52,6 +52,7 @@ jobs:
           python3 test/test-config-contract.py
           python3 test/test-first-config.py
           python3 test/test-watchdog-health.py
+          python3 test/test-deps-pin.py
           python3 test/test-backup-exclude-contract.py
           python3 test/test-state-checkpoint.py
           python3 test/test-paseo-origin.py
@@ -117,6 +118,16 @@ jobs:
       - name: Check the start-up health check in the image
         timeout-minutes: 10
         run: python3 hermes/test/test-healthcheck-image.py ha-hermes-candidate:smoke
+      # 0.1.23: ddgs and what it needs are the pinned versions, no uv cache, the ddgs CLI starts and
+      # Hermes' own ddgs search worker imports them (no network: a network error, not an import error).
+      - name: Check pinned ddgs dependencies in the image
+        run: python3 hermes/test/test-deps-image.py ha-hermes-candidate:smoke
+      # One real search through the same worker. Search engines may refuse runner addresses, so this
+      # step only reports; read its log for the result.
+      - name: Live ddgs search through Hermes' worker (network, report only)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python3 hermes/test/test-deps-image.py ha-hermes-candidate:smoke --live
       # 0.1.21 stop hook: the unit tests again with the image's Python and SQLite, as root, so the
       # hook drops to hermes itself; then the installed cont-finish file with its real paths.
       - name: Check the state.db stop hook in the image (root, image SQLite)
