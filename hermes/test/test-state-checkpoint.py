@@ -295,16 +295,21 @@ class SoleOpener(Base):
         self.addCleanup(lambda: (p.kill(), p.wait()))
         self.assertEqual(p.stdout.readline().strip(), "ready")
         os.unlink(self.db + "-shm")
-        fd_dir = f"/proc/{p.pid}/fd"
-        self.assertIn(os.path.realpath(self.db) + "-shm (deleted)",
-                      [os.readlink(os.path.join(fd_dir, fd)) for fd in os.listdir(fd_dir)])
+        # Read the holder's descriptors as its own account: root in the image has no
+        # CAP_SYS_PTRACE and may not read them (the reason the hook scans twice).
+        links = subprocess.run(
+            [sys.executable, "-I", "-c", "import os, sys\nd = sys.argv[1]\n"
+             "print('\\n'.join(os.readlink(os.path.join(d, f)) for f in os.listdir(d)))",
+             f"/proc/{p.pid}/fd"], capture_output=True, text=True, timeout=30, **AS_HERMES)
+        self.assertEqual(links.returncode, 0, links.stderr)
+        self.assertIn(os.path.realpath(self.db) + "-shm (deleted)", links.stdout.splitlines())
         before = self.snapshot()
         r = self.run_hook(proc="/proc")
         self.assertEqual(r.returncode, 3, r.stdout)
         # As in the live-holder test: on a shared host another process may be the first reason.
         self.assertTrue(f"still open by pid [{p.pid}]" in r.stdout or "cannot inspect" in r.stdout, r.stdout)
-        if ROOT:
-            self.assertIn(str(p.pid), r.stdout)
+        if ROOT:  # in the image the hermes pass sees the holder; nothing else holds the files
+            self.assertIn(f"still open by pid [{p.pid}]", r.stdout)
         self.assert_untouched(before, r)
         self.assert_no_copy()
 
