@@ -130,7 +130,12 @@ jobs:
       - name: Live ddgs search through Hermes' worker (network, report only)
         continue-on-error: true
         timeout-minutes: 5
-        run: python3 hermes/test/test-deps-image.py ha-hermes-candidate:smoke --live
+        run: |
+          rc=0
+          python3 hermes/test/test-deps-image.py ha-hermes-candidate:smoke --live || rc=$?
+          echo "--- job summary written by this step:"
+          cat "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
       # 0.1.21 stop hook: the unit tests again with the image's Python and SQLite, as root, so the
       # hook drops to hermes itself; then the installed cont-finish file with its real paths.
       - name: Check the state.db stop hook in the image (root, image SQLite)
