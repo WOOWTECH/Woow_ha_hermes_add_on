@@ -51,6 +51,7 @@ jobs:
         run: |
           python3 test/test-config-contract.py
           python3 test/test-first-config.py
+          python3 test/test-watchdog-health.py
           python3 test/test-backup-exclude-contract.py
           python3 test/test-state-checkpoint.py
           python3 test/test-paseo-origin.py
@@ -112,6 +113,10 @@ jobs:
           image: ha-hermes-candidate:smoke
       - name: Check real image exec boundary and normal s6 boot
         run: python3 hermes/test/test-exec-boundary-image.py ha-hermes-candidate:smoke
+      # 0.1.22 start-up health check: "starting" until 9119 opens, then "healthy"; "unhealthy" if never.
+      - name: Check the start-up health check in the image
+        timeout-minutes: 10
+        run: python3 hermes/test/test-healthcheck-image.py ha-hermes-candidate:smoke
       # 0.1.21 stop hook: the unit tests again with the image's Python and SQLite, as root, so the
       # hook drops to hermes itself; then the installed cont-finish file with its real paths.
       - name: Check the state.db stop hook in the image (root, image SQLite)
