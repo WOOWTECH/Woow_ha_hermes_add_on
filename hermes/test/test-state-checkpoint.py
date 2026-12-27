@@ -238,6 +238,76 @@ class SoleOpener(Base):
         r = self.run_hook()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def deleted_stand_in(self, name):
+        """What /proc/<pid>/fd shows for a descriptor of a deleted file: "<path> (deleted)", and stat
+        on the link reaches the old inode. A real file of exactly that name, next to state.db (same
+        device, an inode that is not one of the current three), behaves the same in a fake proc."""
+        stand_in = os.path.join(self.data, name + " (deleted)")
+        pathlib.Path(stand_in).write_bytes(b"old inode")
+        return stand_in
+
+    def test_a_deleted_family_file_counts_as_held(self):
+        # A process that still holds a replaced state.db or a removed -wal/-shm generation.
+        self.write()
+        for n, name in enumerate(("state.db", "state.db-wal", "state.db-shm")):
+            with self.subTest(name=name):
+                shutil.rmtree(self.proc)
+                os.mkdir(self.proc)
+                stand_in = self.deleted_stand_in(name)
+                self.addCleanup(lambda path=stand_in: os.path.exists(path) and os.unlink(path))
+                self.fake_holder(5252 + n, stand_in)
+                before = self.snapshot()
+                r = self.run_hook()
+                self.assertEqual(r.returncode, 3, r.stdout)
+                self.assertIn(f"still open by pid [{5252 + n}]", r.stdout)
+                self.assert_untouched(before, r)
+                self.assert_no_copy()
+                os.unlink(stand_in)
+
+    def test_a_deleted_shm_counts_when_no_shm_exists_now(self):
+        # Up to the first 0.1.21 candidate only existing sidecars were watched, so a holder of a
+        # deleted -shm was missed whenever no new -shm had been created yet.
+        self.write()
+        os.unlink(self.db + "-shm")
+        self.fake_holder(5353, self.deleted_stand_in("state.db-shm"))
+        before = self.snapshot()
+        r = self.run_hook()
+        self.assertEqual(r.returncode, 3, r.stdout)
+        self.assertIn("still open by pid [5353]", r.stdout)
+        self.assert_untouched(before, r)
+        self.assert_no_copy()
+
+    def test_a_deleted_file_of_another_name_does_not_count(self):
+        self.write()
+        for n, name in enumerate(("other.db-shm", "state.db-shm.bak", "state.db-journal")):
+            self.fake_holder(5454 + n, self.deleted_stand_in(name))
+        r = self.run_hook()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_a_real_holder_of_a_deleted_shm_skips(self):
+        # The kernel's own "(deleted)" link, not a stand-in: a process keeps -shm open, the file is
+        # removed, no new -shm exists.
+        self.write()
+        holder = ("import sys, time\nf = open(sys.argv[1], 'rb')\nprint('ready', flush=True)\n"
+                  "time.sleep(120)\n")
+        p = subprocess.Popen([sys.executable, "-I", "-c", holder, self.db + "-shm"],
+                             stdout=subprocess.PIPE, text=True, **AS_HERMES)
+        self.addCleanup(lambda: (p.kill(), p.wait()))
+        self.assertEqual(p.stdout.readline().strip(), "ready")
+        os.unlink(self.db + "-shm")
+        fd_dir = f"/proc/{p.pid}/fd"
+        self.assertIn(os.path.realpath(self.db) + "-shm (deleted)",
+                      [os.readlink(os.path.join(fd_dir, fd)) for fd in os.listdir(fd_dir)])
+        before = self.snapshot()
+        r = self.run_hook(proc="/proc")
+        self.assertEqual(r.returncode, 3, r.stdout)
+        # As in the live-holder test: on a shared host another process may be the first reason.
+        self.assertTrue(f"still open by pid [{p.pid}]" in r.stdout or "cannot inspect" in r.stdout, r.stdout)
+        if ROOT:
+            self.assertIn(str(p.pid), r.stdout)
+        self.assert_untouched(before, r)
+        self.assert_no_copy()
+
     @unittest.skipIf(ROOT, "root reads any folder; the image's real unreadable case is the hermes processes")
     def test_a_process_whose_files_cannot_be_read_skips(self):
         self.write()

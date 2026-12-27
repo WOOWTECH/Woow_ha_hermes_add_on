@@ -53,6 +53,8 @@ for gone in (
     "cache/scratch/tmpk2j1/upload.bin",
     "cache/plugin-catalog.json",
     "plugin-data/hermes-paseo/daemon/daemon.log",
+    "plugin-data/hermes-paseo/daemon/20261227-1005-01-daemon.log",
+    "omnigent-plugin/uv/cache/archive-v0/a/b",
     ".woow-wal-rescue/routine/latest/state.db",
     ".woow-wal-rescue/routine/.staging-41/state.db-wal",
 ):
@@ -73,6 +75,9 @@ for kept in (
     "plugin-data/hermes-paseo/daemon/config.json",
     "plugin-data/hermes-paseo/daemon/server-id",
     "plugin-data/other/daemon/daemon.log",
+    "plugin-data/hermes-paseo/daemon/daemon.log.txt",
+    "omnigent-plugin/uv/tools/omnigent/bin/omnigent",
+    "omnigent-plugin/state.json",
     ".woow-wal-rescue/held/state.db",
     ".woow-wal-rescue/held/REASON.txt",
     "config.yaml",

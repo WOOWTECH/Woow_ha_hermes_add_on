@@ -15,7 +15,8 @@
 不符合條件就原封不動並在記錄說明原因；遇到隔離或檢查失敗時，複本改放
 `.woow-wal-rescue/held`（會進備份，處理方式見
 [DOCS](DOCS.md#state-db-stop-hook)）。絕不自行刪除 `-wal`／`-shm`。備份也不再包含
-`cache/scratch`、`cache/plugin-catalog.json` 及 Agent Connect 的 `daemon.log`。
+`cache/scratch`、`cache/plugin-catalog.json`、Agent Connect 的 `daemon.log` 與輪替日誌
+（`*-daemon.log`），以及 Omnigent 插件的 uv 下載快取（`omnigent-plugin/uv/cache`，約 0.6 GB）。
 選項、port、Hermes 核心、映像基底及內附 Agent Connect 主機檔（仍為 `v0.1.5-rc.5`）都沒變。
 
 ## 升級至 0.1.19（Hermes 0.23.6）
@@ -260,7 +261,7 @@ MCP 伺服器的 OAuth 登入完成後，瀏覽器會被導回 **儀表板公開
 
 | 路徑 | 內容 | 在 HA 備份中 |
 |---|---|---|
-| `/addon_configs/<slug>/`（容器內 `/opt/data`） | Hermes 的全部資料：config、sessions、skills、記憶、排程、kanban、MCP 設定、上傳的檔案 | 是，但排除可以自己補回的部分：`logs`、`lazy-packages`、`.cache`、`.npm`、uv 下載快取（`cache/uv`）、相依環境與指向它的狀態檔（`installs/*/environments`、`installs/*/facts.json`）、Agent Connect 插件的執行環境（`plugin-data/hermes-paseo/runtime`，約 540 MB，下次啟動插件時會自動重新安裝，需要網路；配對與設定仍在備份裡）；0.1.21 起另排除 Hermes 暫存（`cache/scratch`）、外掛目錄快取（`cache/plugin-catalog.json`）、Agent Connect 的 `daemon.log` 與停止掛鉤的例行資料庫複本（`.woow-wal-rescue/routine`） |
+| `/addon_configs/<slug>/`（容器內 `/opt/data`） | Hermes 的全部資料：config、sessions、skills、記憶、排程、kanban、MCP 設定、上傳的檔案 | 是，但排除可以自己補回的部分：`logs`、`lazy-packages`、`.cache`、`.npm`、uv 下載快取（`cache/uv`）、相依環境與指向它的狀態檔（`installs/*/environments`、`installs/*/facts.json`）、Agent Connect 插件的執行環境（`plugin-data/hermes-paseo/runtime`，約 540 MB，下次啟動插件時會自動重新安裝，需要網路；配對與設定仍在備份裡）；0.1.21 起另排除 Hermes 暫存（`cache/scratch`）、外掛目錄快取（`cache/plugin-catalog.json`）、Agent Connect 的 `daemon.log` 與輪替日誌（`*-daemon.log`）、Omnigent 插件的 uv 下載快取（`omnigent-plugin/uv/cache`；已安裝的 Omnigent 仍在備份裡）與停止掛鉤的例行資料庫複本（`.woow-wal-rescue/routine`） |
 | add-on 私有 `/data` | 選項與自動產生的密鑰 | 是 |
 | `/media` | HA 的 media 資料夾，agent 可讀寫 | 依 HA 備份設定 |
 

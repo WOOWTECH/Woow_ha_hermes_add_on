@@ -83,15 +83,19 @@ def family(db):
 
 # ---------------------------------------------------------------- open-file scan
 def watched(db):
-    """(dev, ino) of state.db and the sidecars that exist, their paths, and the device of state.db."""
-    ids, paths, dev = set(), set(), None
+    """(dev, ino) of state.db and the sidecars that exist, the paths of all three, and the device of state.db.
+
+    The paths are always the three fixed names, also for a sidecar that does not exist now: a
+    process can still hold a deleted -shm (or -wal) after the file itself is gone, and the kernel
+    then shows that descriptor as "<path> (deleted)"."""
+    ids, dev = set(), None
+    paths = {os.path.realpath(path) for path in family(db)}
     for path in family(db):
         try:
             st = os.stat(path)
         except FileNotFoundError:
             continue
         ids.add((st.st_dev, st.st_ino))
-        paths.add(os.path.realpath(path))
         if path == db:
             dev = st.st_dev
     return ids, paths, dev
