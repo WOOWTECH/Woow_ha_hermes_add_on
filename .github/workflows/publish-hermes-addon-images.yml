@@ -53,6 +53,7 @@ jobs:
           python3 test/test-first-config.py
           python3 test/test-watchdog-health.py
           python3 test/test-deps-pin.py
+          python3 test/test-deps-image-verdict.py
           python3 test/test-backup-exclude-contract.py
           python3 test/test-state-checkpoint.py
           python3 test/test-paseo-origin.py
@@ -119,11 +120,13 @@ jobs:
         timeout-minutes: 10
         run: python3 hermes/test/test-healthcheck-image.py ha-hermes-candidate:smoke
       # 0.1.23: ddgs and what it needs are the pinned versions, no uv cache, the ddgs CLI starts and
-      # Hermes' own ddgs search worker imports them (no network: a network error, not an import error).
+      # Hermes' own ddgs search worker works: without a network it must fail with a DNS/network error;
+      # an import error, a program error or any other answer fails this step.
       - name: Check pinned ddgs dependencies in the image
         run: python3 hermes/test/test-deps-image.py ha-hermes-candidate:smoke
       # One real search through the same worker. Search engines may refuse runner addresses, so this
-      # step only reports; read its log for the result.
+      # step only reports: it writes exactly one line, LIVE: ok or LIVE: fail, into the job summary
+      # (and a warning annotation on fail). Read that line before a release.
       - name: Live ddgs search through Hermes' worker (network, report only)
         continue-on-error: true
         timeout-minutes: 5

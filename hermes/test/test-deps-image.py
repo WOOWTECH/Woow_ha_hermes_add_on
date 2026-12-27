@@ -7,25 +7,48 @@ Default (no network, blocking in CI):
 2. The ddgs CLI the install puts next to the packages starts (`ddgs --help`).
 3. Hermes' own ddgs search worker (plugins/web/ddgs/_search_worker.py, the child process Hermes runs
    for every web search when `web.search_backend` is ddgs), as the hermes account, imports ddgs and
-   primp from the image: without a network it must answer a JSON envelope whose error is a network
-   error, not an import error.
+   primp from the image: without a network it must fail the way only a working ddgs can, with a
+   DNS/network error (see offline_verdict). Every other answer fails the check: an import error, a
+   program error (AttributeError, TypeError, ...), "No results found.", results, no envelope.
 4. Sizes: the ddgs install layer and the contents of /root/.cache (none) are printed.
 
 --live (network, informational in CI): the same worker runs one real search ("Home Assistant",
-3 results) and prints how many results came back and their hosts. DuckDuckGo and the other engines
-ddgs asks may refuse runner addresses, so CI does not block on it.
+3 results). It prints exactly one line starting `LIVE: ok` or `LIVE: fail`, also into the job
+summary ($GITHUB_STEP_SUMMARY) and, on fail, as a warning annotation. DuckDuckGo and the other
+engines ddgs asks may refuse runner addresses, so CI does not block on it; read that line before a
+release.
 
 Run: python3 test/test-deps-image.py IMAGE [--live]
 """
 import json
+import os
 import pathlib
+import re
 import subprocess
 import sys
 import urllib.parse
 
 ADDON = pathlib.Path(__file__).resolve().parent.parent
 PY = "/opt/hermes/.venv/bin/python3"
-IMPORT_ERRORS = ("ModuleNotFoundError", "ImportError", "No module named")
+# What the worker answers without a network when ddgs and primp work. The worker reports
+# `{type(exc).__name__}: {exc}` and exits 1; ddgs' HttpClient wraps every primp transport error as
+# DDGSException("<PrimpError>: <repr>") (TimeoutException for primp timeouts), and when every engine
+# failed _search_sync raises the last engine error again with the same type. With --network none the
+# 0.1.23 candidate answered:
+#   DDGSException: DNSError: DNSError('error sending request for url (https://html.duckduckgo.com/html/)
+#   > error resolving DNS > io error: Network is unreachable (os error 101)')
+OFFLINE_TYPES = ("DDGSException", "TimeoutException")
+NETWORK = re.compile(r"DNSError|error resolving DNS|Network is unreachable|os error 101|name resolution"
+                     r"|Name or service not known|ConnectError|Connection refused|ConnectionError|timed out"
+                     r"|TimeoutError")
+# A program error anywhere in the message fails, even next to a network word: ddgs re-raises an
+# engine's own bug as DDGSException(<message without the type>), and Python's own errors name
+# themselves.
+PROGRAM_ERRORS = re.compile(r"ModuleNotFoundError|ImportError|No module named|cannot import name"
+                            r"|AttributeError|has no attribute|TypeError|NameError|is not defined|KeyError"
+                            r"|IndexError|ValueError|SyntaxError|AssertionError|RuntimeError"
+                            r"|NotImplementedError|UnboundLocalError|RecursionError|Traceback|not subscriptable"
+                            r"|not callable|NoneType")
 QUERY = {"query": "Home Assistant", "safe_limit": 3}
 
 
@@ -49,17 +72,61 @@ def envelope(result):
         return None
 
 
-def main():
-    image, live = sys.argv[1], "--live" in sys.argv[2:]
-    if live:
+def offline_verdict(returncode, env):
+    """None when the no-network worker answer is a DNS/network error, else why it is not."""
+    if not isinstance(env, dict):
+        return "Hermes' ddgs worker printed no JSON envelope"
+    if env.get("ok") or env.get("results"):
+        return "the worker answered ok (or results) without a network"
+    error = env.get("error")
+    if not isinstance(error, str) or not error:
+        return "the worker's error is empty"
+    if PROGRAM_ERRORS.search(error):
+        return f"the worker failed with an import or program error, not a network error: {error[:200]!r}"
+    kind = error.split(":", 1)[0]
+    if kind not in OFFLINE_TYPES:
+        return f"the worker's error is a {kind}, not a ddgs network error ({'/'.join(OFFLINE_TYPES)})"
+    if not NETWORK.search(error):
+        return f"the worker's error names no DNS/network failure: {error[:200]!r}"
+    if returncode != 1:
+        return f"the worker exited {returncode}, not 1 (its search-error exit)"
+    return None
+
+
+def summary(line):
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"### Live ddgs search (report only; read before a release)\n\n`{line}`\n\n")
+
+
+def live(image):
+    try:
         r = worker(image, "bridge")
         env = envelope(r)
         if not env or not env.get("ok"):
-            print(f"LIVE: no results (exit {r.returncode}): {(env or {}).get('error', r.stdout[-300:])!r}")
-            return 1
-        hosts = [urllib.parse.urlsplit(hit.get("url", "")).hostname for hit in env.get("results", [])]
-        print(f"LIVE: ok, {len(hosts)} results from {', '.join(map(str, hosts))}")
-        return 0 if hosts else 1
+            detail = (env or {}).get("error", r.stdout[-300:] or r.stderr[-300:])
+            line, rc = f"LIVE: fail, no results (exit {r.returncode}): {detail!r}", 1
+        else:
+            hosts = [urllib.parse.urlsplit(hit.get("url", "")).hostname for hit in env.get("results", [])]
+            if hosts:
+                line, rc = f"LIVE: ok, {len(hosts)} results from {', '.join(map(str, hosts))}", 0
+            else:
+                line, rc = "LIVE: fail, ok envelope with 0 results", 1
+    except Exception as exc:  # a docker timeout or a missing image still ends with one LIVE line
+        line, rc = f"LIVE: fail, {type(exc).__name__}: {exc}", 1
+    line = line.replace("\n", " ")
+    print(line)
+    summary(line)
+    if rc:
+        print(f"::warning title=Live ddgs search::{line}")
+    return rc
+
+
+def main():
+    image = sys.argv[1]
+    if "--live" in sys.argv[2:]:
+        return live(image)
 
     failures = []
     r = docker("run", "--rm", "--network", "none", "--user", "0:0", "-e", "PYTHONDONTWRITEBYTECODE=1",
@@ -78,12 +145,9 @@ def main():
     r = worker(image, "none")
     env = envelope(r)
     print(f"worker (no network): exit {r.returncode}, envelope {json.dumps(env)[:300] if env else None}")
-    if env is None:
-        failures.append("Hermes' ddgs worker printed no JSON envelope")
-    elif env.get("ok") and env.get("results"):
-        failures.append("results without a network")
-    elif any(word in str(env.get("error", "")) for word in IMPORT_ERRORS):
-        failures.append("Hermes' ddgs worker cannot import ddgs or primp")
+    verdict = offline_verdict(r.returncode, env)
+    if verdict:
+        failures.append(verdict)
 
     r = docker("run", "--rm", "--network", "none", "--user", "0:0", "--entrypoint", "/bin/sh", image, "-c",
                "du -sb /root/.cache 2>/dev/null || echo 'no /root/.cache'")
