@@ -126,13 +126,22 @@ jobs:
         run: python3 hermes/test/test-deps-image.py ha-hermes-candidate:smoke
       # One real search through the same worker. Search engines may refuse runner addresses, so this
       # step only reports: it writes exactly one line, LIVE: ok or LIVE: fail, into the job summary
-      # (and a warning annotation on fail). Read that line before a release.
+      # (and a warning annotation on fail). Read that line before a release. A LIVE: fail default is
+      # written first and the check replaces it, so a crash, kill or timeout before the check writes
+      # its own line still leaves LIVE: fail there; no LIVE line at all also means fail.
       - name: Live ddgs search through Hermes' worker (network, report only)
         continue-on-error: true
         timeout-minutes: 5
         run: |
+          default='LIVE: fail, the live check did not write its result (crashed, killed or timed out)'
+          printf '### Live ddgs search (report only; read before a release)\n\n`%s`\n\n' "$default" > "$GITHUB_STEP_SUMMARY"
           rc=0
           python3 hermes/test/test-deps-image.py ha-hermes-candidate:smoke --live || rc=$?
+          if grep -qF "\`$default\`" "$GITHUB_STEP_SUMMARY"; then
+            echo "$default (exit $rc)"
+            echo "::warning title=Live ddgs search::$default (exit $rc)"
+            if [ "$rc" -eq 0 ]; then rc=1; fi
+          fi
           echo "--- job summary written by this step:"
           cat "$GITHUB_STEP_SUMMARY"
           exit "$rc"

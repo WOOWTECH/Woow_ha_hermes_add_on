@@ -9,12 +9,14 @@ Default (no network, blocking in CI):
    for every web search when `web.search_backend` is ddgs), as the hermes account, imports ddgs and
    primp from the image: without a network it must fail the way only a working ddgs can, with a
    DNS/network error (see offline_verdict). Every other answer fails the check: an import error, a
-   program error (AttributeError, TypeError, ...), "No results found.", results, no envelope.
+   program error (AttributeError, TypeError, ...), any exception type name outside the DNS/network
+   list (KNOWN_TYPES), "No results found.", results, no envelope.
 4. Sizes: the ddgs install layer and the contents of /root/.cache (none) are printed.
 
 --live (network, informational in CI): the same worker runs one real search ("Home Assistant",
 3 results). It prints exactly one line starting `LIVE: ok` or `LIVE: fail`, also into the job
-summary ($GITHUB_STEP_SUMMARY) and, on fail, as a warning annotation. DuckDuckGo and the other
+summary ($GITHUB_STEP_SUMMARY, replacing the LIVE: fail default the workflow writes there first) and,
+on fail, as a warning annotation. DuckDuckGo and the other
 engines ddgs asks may refuse runner addresses, so CI does not block on it; read that line before a
 release.
 
@@ -49,7 +51,14 @@ PROGRAM_ERRORS = re.compile(r"ModuleNotFoundError|ImportError|No module named|ca
                             r"|IndexError|ValueError|SyntaxError|AssertionError|RuntimeError"
                             r"|NotImplementedError|UnboundLocalError|RecursionError|Traceback|not subscriptable"
                             r"|not callable|NoneType")
+# Every exception type name in the message must be one of these: ddgs' two wrappers and primp's
+# transport errors for a missing network (primp 2.0.2 __init__.pyi: DNSError, DNSTimeoutError,
+# ConnectError, TimeoutError). Any other `...Error` / `...Exception` name (ZeroDivisionError,
+# UnicodeDecodeError, PrimpError, StatusError, OSError, ...) fails, even next to a network word.
+KNOWN_TYPES = frozenset(OFFLINE_TYPES + ("DNSError", "DNSTimeoutError", "ConnectError", "TimeoutError"))
+TYPE_NAMES = re.compile(r"\b[A-Za-z_]\w*(?:Error|Exception)\b")
 QUERY = {"query": "Home Assistant", "safe_limit": 3}
+SUMMARY_TITLE = "### Live ddgs search (report only; read before a release)"
 
 
 def docker(*args, stdin=None, timeout=180):
@@ -86,6 +95,10 @@ def offline_verdict(returncode, env):
     kind = error.split(":", 1)[0]
     if kind not in OFFLINE_TYPES:
         return f"the worker's error is a {kind}, not a ddgs network error ({'/'.join(OFFLINE_TYPES)})"
+    unknown = sorted(set(TYPE_NAMES.findall(error)) - KNOWN_TYPES)
+    if unknown:
+        return (f"the worker's error names an exception type outside the DNS/network list "
+                f"({', '.join(sorted(KNOWN_TYPES))}): {', '.join(unknown)} in {error[:200]!r}")
     if not NETWORK.search(error):
         return f"the worker's error names no DNS/network failure: {error[:200]!r}"
     if returncode != 1:
@@ -94,10 +107,12 @@ def offline_verdict(returncode, env):
 
 
 def summary(line):
+    # Replaces the step's summary: the workflow writes a `LIVE: fail` default there before this runs,
+    # so a crash or kill before this point still leaves a LIVE: fail line, and this one replaces it.
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(f"### Live ddgs search (report only; read before a release)\n\n`{line}`\n\n")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(f"{SUMMARY_TITLE}\n\n`{line}`\n\n")
 
 
 def live(image):
