@@ -1,3 +1,11 @@
+## 0.1.22
+
+- Recommend Agent Connect `v0.1.5-rc.6` with its Paseo runtime `0.11.2-r5-fbfb05455059`. Paseo stays 0.11.2; the runtime only moves `hono` to 4.13.28 and `@hono/node-server` to 2.1.13, which fix [GHSA-fchq-xxfc-3c5m](https://github.com/advisories/GHSA-fchq-xxfc-3c5m) (allowed by rc.5) and later upstream advisories, and the plugin's runtime audit no longer has any exception. The full plugin commit is written once, in `vendor/paseo/PROVENANCE.json`; DOCS and README point there.
+- The four bundled host files are byte-identical in rc.5 and rc.6 (same SHA-256 as 0.1.19 to 0.1.21), so the host adapter in the image does not change; only its provenance moves to rc.6.
+- Updating an installed plugin to rc.6 prepares r5 next to the running r4 and always keeps r3/r2. The plugin needs at least 1536 MiB free under `/opt/data` while it prepares; with less it reports `INSUFFICIENT_DISK`, the running daemon is not stopped and the plugin stays on rc.5. DOCS gives the check and the order. The runtime stays out of backups.
+- CI: new `test/test-paseo-pin.py` reads the pin from GitHub. While `v0.1.5-rc.6` is not tagged only the reviewed candidate is accepted and it must be marked `pre_tag_candidate`; once the tag exists the pin must be the tag's commit and the mark gone. At the pin it compares the host files and plugin version with the bundled ones, and the runtime revision and space figure with what DOCS, README and this entry say. No other file may repeat the commit.
+- No option, port, permission, architecture, Hermes core, base image or other image change.
+
 ## 0.1.21
 
 - Cold backups no longer carry a `state.db-wal` with content after a stop that a Hermes process did not end cleanly (`os._exit`, SIGKILL). SQLite reads every committed frame of such a WAL, but the PaaS import refuses a backup with one (`hermes-cold-database-required`, 1 of 3 stg backups on 2026-12-26; that backup lost nothing). New stop hook `/etc/cont-finish.d/99-woow-state-checkpoint`: after every service is down, it runs `PRAGMA wal_checkpoint(TRUNCATE)` on the default profile's `state.db` and SQLite removes `-wal`/`-shm` on its final close. It never deletes `-wal`/`-shm` itself and never runs VACUUM or repair.

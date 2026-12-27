@@ -4,6 +4,17 @@
 
 儀表板與聊天終端機放進 HA 側邊欄，功能與區網 port 完全一致；OpenAI 相容 API 與 Webhook 開在區網 port，可由同一台 HA 上的 Cloudflared add-on 建立 HTTPS 對外網址。
 
+## 升級至 0.1.22（Hermes 0.23.6）
+
+此版建議的 Agent Connect 插件改為 `v0.1.5-rc.6`，Paseo runtime 改為
+`0.11.2-r5-fbfb05455059`：Paseo 仍是 0.11.2，只把 `hono`、`@hono/node-server`
+換成修好安全公告的版本。插件的完整 commit 只寫在
+[`vendor/paseo/PROVENANCE.json`](vendor/paseo/PROVENANCE.json)。rc.5 與 rc.6 的四個主機檔位元組相同，
+所以映像裡的主機介面、Hermes 核心、映像基底、選項、port 都沒變。附加元件不會自己更新插件；
+更新既有插件時，rc.6 會在執行中的 r4 旁邊另裝 r5（r3／r2 保留），`/opt/data` 當下要有至少
+1.5 GiB 可用，不夠時插件回報 `INSUFFICIENT_DISK`、舊服務照常、留在 rc.5。步驟見
+[DOCS](DOCS.md#paseo-remote-plugin-ha-ingress)。
+
 ## 升級至 0.1.21（Hermes 0.23.6）
 
 停止附加元件時（包括每次冷備份前），新的停止掛鉤會把對話資料庫的預寫記錄
@@ -114,7 +125,7 @@ https://github.com/WOOWTECH/Woow_HA_App_Store
 - **Skills**：內建與自訂 skill，並可從 skill hub 安裝。
 - **OpenAI 相容 API**：`/v1/chat/completions`、`/v1/responses`，支援串流。
 - **Webhook**：外部服務（GitHub、GitLab 等）以 HMAC 簽章觸發 agent。
-- **Agent Connect（Paseo）遠端對話**（0.1.11 起）：在 Plugins 安裝 `WOOWTECH/hermes-paseo-plugin`（建議目前公開的 `v0.1.5-rc.5`），啟用後開啟三種部署目標的配對導引；通常不需要重載，必要時可直接在 Dashboard 重載。首次使用會下載固定的 Paseo runtime `0.11.2-r4-6ed7631fdc1b`，模型帳號仍在 Hermes 設定。完整步驟見 [DOCS](DOCS.md#paseo-remote-plugin-ha-ingress)。
+- **Agent Connect（Paseo）遠端對話**（0.1.11 起）：在 Plugins 安裝 `WOOWTECH/hermes-paseo-plugin`（建議 `v0.1.5-rc.6`，commit 見 `vendor/paseo/PROVENANCE.json`），啟用後開啟三種部署目標的配對導引；通常不需要重載，必要時可直接在 Dashboard 重載。首次使用會下載固定的 Paseo runtime `0.11.2-r5-fbfb05455059`（需要 1.5 GiB 可用空間），模型帳號仍在 Hermes 設定。完整步驟見 [DOCS](DOCS.md#paseo-remote-plugin-ha-ingress)。
 
 本 add-on 直接以 Nous Research 官方 `nousresearch/hermes-agent:v0.23.6` 映像為基底；[Dockerfile](Dockerfile) 將來源固定至上游 index digest `sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`。工具精簡與封裝流程承襲 [Woow_podman_hermes](https://github.com/WOOWTECH/Woow_podman_hermes) 的 `slim` 設計，再加入 Home Assistant add-on 與 HA Ingress 所需的轉接層。
 
@@ -127,7 +138,7 @@ https://github.com/WOOWTECH/Woow_HA_App_Store
 | 安裝方式 | Home Assistant OS 或 Supervised |
 | CPU 架構 | **amd64（x86-64）**，不支援 ARM（樹莓派等） |
 | 記憶體 | 至少 4 GB，建議 8 GB 以上。add-on 平常約 0.4–1.3 GB，使用瀏覽器工具時約 2 GB |
-| 磁碟 | 可用空間至少 5 GB（映像解壓後約 3.3 GB，另加資料） |
+| 磁碟 | 可用空間至少 5 GB（映像解壓後約 3.3 GB，另加資料）；用 Agent Connect 時，安裝或更新插件當下 `/opt/data` 另需至少 1.5 GiB |
 | 模型 | 任一 Hermes 支援的供應商：ChatGPT 帳號登入（`openai-codex`）、OpenRouter、MiniMax、OpenAI API 等 |
 
 HA 無法限制單一 add-on 的記憶體。啟動時可用記憶體不足 4 GB，add-on 會在 log 中提醒。

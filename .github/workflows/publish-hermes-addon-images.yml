@@ -54,6 +54,7 @@ jobs:
           python3 test/test-state-checkpoint.py
           python3 test/test-paseo-origin.py
           python3 test/test-paseo-vendor.py
+          python3 test/test-paseo-pin.py
           python3 test/test-ingress-proof.py
           python3 test/test-exec-boundary.py
           python3 test/test-scoped-prompt-gc.py

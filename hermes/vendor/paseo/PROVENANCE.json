@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/WOOWTECH/hermes-paseo-plugin",
-  "commit": "862c154e49e3f43efbfc339aca8b348eb0c3d09e",
-  "version": "0.1.5-rc.5",
+  "commit": "1afcf35486ee3fa52900e200043f1eb20be6a5cf", "pre_tag_candidate": "plugin PR #24 head, reviewed; when v0.1.5-rc.6 is tagged, replace this whole line with the tag's commit only",
+  "version": "0.1.5-rc.6",
   "source_directory": "host",
   "sha256": {
     "dashboard_control.py": "10a3e345b62e8ebf046aeef337f1d24f636de8ac33886bd6cd1b21b1a65f6221",
