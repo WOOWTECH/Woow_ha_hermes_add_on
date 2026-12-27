@@ -83,7 +83,7 @@ COPY rootfs/ /
 # native privilege-drop shim and all non-Dashboard CLI behavior.
 COPY --chmod=0555 vendor/paseo/dashboard_control.py vendor/paseo/profile_lifecycle.py vendor/paseo/resource_limits.py /opt/hermes-paseo-dashboard-control/
 COPY --chmod=0555 vendor/paseo/hermes /opt/hermes/.venv/bin/hermes
-RUN chmod 0755 /etc/cont-init.d/00-woow-options /etc/cont-init.d/020-woow-provision \
+RUN chmod 0755 /etc/cont-init.d/00-woow-options /etc/cont-init.d/020-woow-provision /etc/cont-init.d/035-woow-first-config \
                /etc/cont-init.d/03-woow-dotenv /etc/cont-init.d/04-woow-state-checkpoint-mark \
                /etc/cont-finish.d/99-woow-state-checkpoint /usr/local/bin/woow-provision \
                /etc/s6-overlay/s6-rc.d/woow-nginx/run /etc/s6-overlay/s6-rc.d/woow-provision/run
