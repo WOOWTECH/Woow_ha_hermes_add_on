@@ -14,10 +14,14 @@ fi
 # Defaults the add-on needs, written only while a key has no value, so a value
 # set later in the dashboard is kept. `config get` prints "" for a key with an
 # empty default and "Config key not set: ..." on stderr for an unknown one.
+# Read stdout only: stderr also carries notices ("install out of sync (pnpm ...)"),
+# which up to 0.1.21 read as a value, so these were never written. Since 0.1.22
+# cont-init.d/035-woow-first-config writes them once before the services start;
+# this is the fallback when that step failed.
 hermes_cli() { s6-setuidgid hermes /opt/hermes/.venv/bin/hermes "$@"; }
 set_default() {
     local current
-    current=$(hermes_cli config get "$1" 2>&1)
+    current=$(hermes_cli config get "$1" 2>/dev/null)
     if [[ -z $current || $current == "Config key not set"* ]]; then
         hermes_cli config set "$1" "$2" >/dev/null && echo "[woow-provision] set $1 = $2"
     fi
