@@ -52,6 +52,8 @@ jobs:
           python3 test/test-config-contract.py
           python3 test/test-first-config.py
           python3 test/test-watchdog-health.py
+          python3 test/test-deps-pin.py
+          python3 test/test-deps-image-verdict.py
           python3 test/test-backup-exclude-contract.py
           python3 test/test-state-checkpoint.py
           python3 test/test-paseo-origin.py
@@ -117,6 +119,32 @@ jobs:
       - name: Check the start-up health check in the image
         timeout-minutes: 10
         run: python3 hermes/test/test-healthcheck-image.py ha-hermes-candidate:smoke
+      # 0.1.23: ddgs and what it needs are the pinned versions, no uv cache, the ddgs CLI starts and
+      # Hermes' own ddgs search worker works: without a network it must fail with a DNS/network error;
+      # an import error, a program error or any other answer fails this step.
+      - name: Check pinned ddgs dependencies in the image
+        run: python3 hermes/test/test-deps-image.py ha-hermes-candidate:smoke
+      # One real search through the same worker. Search engines may refuse runner addresses, so this
+      # step only reports: it writes exactly one line, LIVE: ok or LIVE: fail, into the job summary
+      # (and a warning annotation on fail). Read that line before a release. A LIVE: fail default is
+      # written first and the check replaces it, so a crash, kill or timeout before the check writes
+      # its own line still leaves LIVE: fail there; no LIVE line at all also means fail.
+      - name: Live ddgs search through Hermes' worker (network, report only)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          default='LIVE: fail, the live check did not write its result (crashed, killed or timed out)'
+          printf '### Live ddgs search (report only; read before a release)\n\n`%s`\n\n' "$default" > "$GITHUB_STEP_SUMMARY"
+          rc=0
+          python3 hermes/test/test-deps-image.py ha-hermes-candidate:smoke --live || rc=$?
+          if grep -qF "\`$default\`" "$GITHUB_STEP_SUMMARY"; then
+            echo "$default (exit $rc)"
+            echo "::warning title=Live ddgs search::$default (exit $rc)"
+            if [ "$rc" -eq 0 ]; then rc=1; fi
+          fi
+          echo "--- job summary written by this step:"
+          cat "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
       # 0.1.21 stop hook: the unit tests again with the image's Python and SQLite, as root, so the
       # hook drops to hermes itself; then the installed cont-finish file with its real paths.
       - name: Check the state.db stop hook in the image (root, image SQLite)
