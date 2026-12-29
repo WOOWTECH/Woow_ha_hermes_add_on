@@ -37,6 +37,32 @@ SCRIPT = ADDON / "patches/upstream-1.0.1-dashboard.py"
 DIFF = ADDON / "patches/upstream-1.0.1-dashboard.diff"
 UPSTREAM_COMMIT = "a6d60eda2aa6d0bf59189a79647ca8e35600a141"  # v0.23.6
 
+# Words kept out of the add-on's public text, stored only as SHA-256 of the
+# lower-case word (by length) so this file does not repeat them.
+KEPT_OUT = {
+    4: {"70eed16105bdccf3149a249461744dac8f518baa606779d95460c162fe31402f"},
+    7: {"d58e97dc5f6bef9a730072f15b5da0f8bbabdb86ed9a671eb3b8b47bdb18c45f"},
+    8: {"d63516bc98983230cc2f6dff6e9c746d0b15e70026f924131114fdef35c11f83"},
+    9: {
+        "f457914e11eb08c1376bb437fa90ce66f8d670de0966c6036ba45cbe8af9a472",
+        "d07c97663757caea638a3113c2e1e16cb04db2cc0803821bdd9e2c8fe19f298d",
+    },
+    10: {"b35d0b5133dc27c12201a4bc30126d0e833ee63538af8a8d6682a22247182a0e"},
+    14: {"0865ba2bc243871a165d6bce622c712562fa487ad50e064c2ddfe7f86c8baf1f"},
+}
+
+
+def public_text_findings(text):
+    """Offsets in text where a kept-out word starts (case-insensitive)."""
+    low = text.lower()
+    found = []
+    for size, digests in KEPT_OUT.items():
+        for i in range(len(low) - size + 1):
+            if hashlib.sha256(low[i:i + size].encode()).hexdigest() in digests:
+                found.append(i)
+    return sorted(found)
+
+
 spec = importlib.util.spec_from_file_location("dashboard_fix", SCRIPT)
 patcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(patcher)
@@ -113,10 +139,15 @@ class StaticTests(unittest.TestCase):
             "Dockerfile": "".join(l for l in (ADDON / "Dockerfile").read_text().splitlines(True) if "1.0.1" in l),
             "patch script": SCRIPT.read_text(),
         }
+        parts["this test"] = Path(__file__).read_text()
         for name, text in parts.items():
-            self.assertIn("1.0.1", text, f"{name} names the upstream release")
-            for word in ("GHSA", "review/", "rev-parse", "end-of-options", "Sec-Fetch", "cross-site", "worktree"):
-                self.assertNotIn(word, text, f"{name} mentions {word}")
+            if name != "this test":
+                self.assertIn("1.0.1", text, f"{name} names the upstream release")
+            self.assertEqual(public_text_findings(text), [], f"{name} mentions a word kept out of public text")
+
+    def test_public_text_check_catches_an_advisory_id(self):
+        self.assertNotEqual(public_text_findings("see " + "GH" + "SA-abcd-efgh-ijkl"), [])
+        self.assertEqual(public_text_findings("upstream hermes-agent 1.0.1 security fix (Dashboard)"), [])
 
 
 class OfflineTests(unittest.TestCase):
