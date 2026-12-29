@@ -63,6 +63,7 @@ jobs:
           python3 test/test-exec-boundary.py
           python3 test/test-scoped-prompt-gc.py
           python3 test/test-scoped-prompt-gc-patch.py
+          python3 test/test-upstream-dashboard-patch.py
           python3 test/test-image-boot-probe.py
           python3 test/test-upgrade-hooks.py
           python3 test/test-dotenv-clear.py
@@ -158,6 +159,15 @@ jobs:
       - name: Stop test (20 stops, WAL left and stop seconds)
         timeout-minutes: 30
         run: python3 hermes/test/test-stop-checkpoint-image.py ha-hermes-candidate:smoke --cycles 20
+      # 0.1.24: the upstream hermes-agent 1.0.1 Dashboard fix is in the image: both files have the
+      # reviewed patched SHA-256 (the patch script's --check, with the image's Python).
+      - name: Check the upstream 1.0.1 Dashboard fix in the image
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --user 10000:10000 --memory 256m --cpus 1 --pids-limit 32 \
+            -e PYTHONDONTWRITEBYTECODE=1 -v "${PWD}/hermes/patches:/p:ro" \
+            --entrypoint /opt/hermes/.venv/bin/python \
+            ha-hermes-candidate:smoke -I /p/upstream-1.0.1-dashboard.py --check
       - name: Check scoped prompt GC with the real image storage backend
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
