@@ -1,0 +1,147 @@
+name: Test candidate image (no release)
+
+# Test only, not for merge. Builds the add-on exactly like the job
+# "Publish amd64 image" in publish-hermes-addon-images.yml and pushes ONE tag,
+# ghcr.io/woowtech/woow-ha-hermes-amd64:<version in hermes/config.yaml>, where
+# the version must be 0.1.24-candidate.<7 hex>. It pushes no latest, no
+# 0.1.24 and no other tag, creates no Release and notifies no store. Runs only
+# on a push to this one branch.
+
+on:
+  push:
+    branches:
+      - test/0124-candidate-image-20261229
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: test-candidate-image-0124
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/woowtech/woow-ha-hermes-amd64
+  REPO_PATH: woowtech/woow-ha-hermes-amd64
+  WATCHED_TAGS: "0.1.23 0.1.24 latest"
+
+jobs:
+  image:
+    name: Build and push test tag only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read and check the test version
+        id: addon
+        shell: bash
+        run: |
+          version="$(awk -F': ' '$1 == "version" { print $2; exit }' hermes/config.yaml)"
+          if [[ ! "${version}" =~ ^0\.1\.24-candidate\.[0-9a-f]{7}$ ]]; then
+            echo "::error::version ${version} is not 0.1.24-candidate.<7 hex>; refusing to push"
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "created=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "${GITHUB_OUTPUT}"
+
+      - name: Write the anonymous digest helper
+        shell: bash
+        run: |
+          cat > "${RUNNER_TEMP}/digest.sh" <<'SH'
+          #!/bin/bash
+          # digest.sh TAG -> prints "TAG HTTP_CODE DIGEST|none" using an anonymous pull token
+          set -euo pipefail
+          tok="$(curl -fsS "https://ghcr.io/token?scope=repository:${REPO_PATH}:pull&service=ghcr.io" | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')"
+          accept='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
+          hdr="$(curl -sS -o /dev/null -D - -I -H "Authorization: Bearer ${tok}" -H "Accept: ${accept}" "https://ghcr.io/v2/${REPO_PATH}/manifests/$1" | tr -d '\r')"
+          code="$(printf '%s\n' "${hdr}" | head -1 | awk '{print $2}')"
+          dig="$(printf '%s\n' "${hdr}" | awk -F': ' 'tolower($1)=="docker-content-digest"{print $2}')"
+          echo "$1 ${code} ${dig:-none}"
+          SH
+          chmod +x "${RUNNER_TEMP}/digest.sh"
+
+      - name: Record watched tags before and require the test tag to be new
+        env:
+          VERSION: ${{ steps.addon.outputs.version }}
+        shell: bash
+        run: |
+          : > "${RUNNER_TEMP}/before.txt"
+          for t in ${WATCHED_TAGS}; do "${RUNNER_TEMP}/digest.sh" "$t" | tee -a "${RUNNER_TEMP}/before.txt"; done
+          line="$("${RUNNER_TEMP}/digest.sh" "${VERSION}")"; echo "${line}"
+          if [ "$(echo "${line}" | awk '{print $2}')" != "404" ]; then
+            echo "::error::${IMAGE}:${VERSION} already exists; refusing to overwrite it"
+            exit 1
+          fi
+          if grep -q '^0.1.24 200 ' "${RUNNER_TEMP}/before.txt"; then
+            echo "::error::${IMAGE}:0.1.24 exists already; stop and check before pushing a candidate"
+            exit 1
+          fi
+
+      # The base image is about 3 GB unpacked.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Same context, Dockerfile, platform and build-args as "Publish amd64
+      # image"; only the single tag differs.
+      - name: Build and push the test tag
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ./hermes
+          file: ./hermes/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.addon.outputs.version }}
+          build-args: |
+            BUILD_ARCH=amd64
+            BUILD_VERSION=${{ steps.addon.outputs.version }}
+            BUILD_DATE=${{ steps.addon.outputs.created }}
+            BUILD_REF=${{ github.sha }}
+            BUILD_REPOSITORY=${{ github.repository }}
+
+      - name: Verify anonymous pull and unchanged watched tags
+        env:
+          VERSION: ${{ steps.addon.outputs.version }}
+          PUSHED: ${{ steps.build.outputs.digest }}
+        shell: bash
+        run: |
+          docker logout ghcr.io
+          echo "pushed digest (build output): ${PUSHED}"
+          line="$("${RUNNER_TEMP}/digest.sh" "${VERSION}")"; echo "anonymous: ${line}"
+          code="$(echo "${line}" | awk '{print $2}')"; dig="$(echo "${line}" | awk '{print $3}')"
+          if [ "${code}" != "200" ]; then
+            echo "::error::${IMAGE}:${VERSION} is not anonymously pullable (HTTP ${code})"
+            exit 1
+          fi
+          if [ "${dig}" != "${PUSHED}" ]; then
+            echo "::error::anonymous digest ${dig} differs from pushed digest ${PUSHED}"
+            exit 1
+          fi
+          docker manifest inspect "${IMAGE}:${VERSION}" > /dev/null
+          echo "anonymous docker manifest inspect: ok"
+          : > "${RUNNER_TEMP}/after.txt"
+          for t in ${WATCHED_TAGS}; do "${RUNNER_TEMP}/digest.sh" "$t" | tee -a "${RUNNER_TEMP}/after.txt"; done
+          if ! diff -u "${RUNNER_TEMP}/before.txt" "${RUNNER_TEMP}/after.txt"; then
+            echo "::error::a watched tag changed during this run"
+            exit 1
+          fi
+          {
+            echo "### Test candidate image"
+            echo ""
+            echo "- tag: \`${IMAGE}:${VERSION}\`"
+            echo "- digest: \`${PUSHED}\`"
+            echo "- anonymous pull: HTTP ${code}, same digest"
+            echo "- watched tags unchanged (before = after):"
+            echo '```'
+            cat "${RUNNER_TEMP}/after.txt"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
