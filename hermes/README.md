@@ -4,6 +4,26 @@
 
 儀表板與聊天終端機放進 HA 側邊欄，功能與區網 port 完全一致；OpenAI 相容 API 與 Webhook 開在區網 port，可由同一台 HA 上的 Cloudflared add-on 建立 HTTPS 對外網址。
 
+## 升級至 0.1.25（Hermes 1.1.2，第一階段）
+
+Hermes 核心從 0.23.6 升到上游 **1.1.2**。這是第一階段：**介面不變**，側邊欄和 9119 仍是原本的
+Dashboard（上游已標示淘汰、但沒寫哪一版移除），還不換成 1.x 的 Webapp。
+
+- **上游 1.0.1 的 Dashboard 安全修正已內含在 1.1.2**，0.1.24 的補丁拿掉了；其他自家補丁都對 1.1.2
+  重新核對雜湊。
+- **1.x 第一次啟動會寫五個預設值，只寫還沒有值的**（會員之後自己改的會保留）：Dashboard 對話照舊
+  （`dashboard.sessions: legacy`）、不在每次回覆後多問一次「建議下一句」、不主動排程、goals 上限 20 輪、
+  外掛不自動更新。
+- **HA 側邊欄回正常 JSON**：1.x 會壓縮 API 回應，Ingress 這條路改成要未壓縮的。
+- **網頁搜尋套件**：1.1.2 底已內含 ddgs 9.16.1、primp 2.0.2，照這些版本固定並核對雜湊。
+- **資料**：第一次啟動 Hermes 會自動升級 `config.yaml` 和 `state.db`，升上去就不能在同一份資料退回
+  0.23.6。**更新前請先做一份此附加元件的備份**，要退回時還原那份備份並裝回 0.1.24。
+
+Agent Connect 插件改為建議 `v0.1.5-rc.7`（commit 見
+[`vendor/paseo/PROVENANCE.json`](vendor/paseo/PROVENANCE.json)，目前仍是尚未打 tag 的候選），Paseo runtime
+`0.11.2-r6-5f7513d7a894`（`ws` 8.23.4，修 rc.6 runtime 的 `ws` 安全公告）。四個主機檔與 rc.5／rc.6 相同。
+更新既有插件時 `/opt/data` 要有至少 1.5 GiB 可用。
+
 ## 升級至 0.1.24（Hermes 0.23.6）
 
 這版只帶一個安全修正，功能、選項、port 都沒變：

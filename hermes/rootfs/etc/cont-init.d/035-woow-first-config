@@ -13,9 +13,13 @@
 # Before the services the only other writer is the default plugins pass that
 # 01-hermes-setup may leave running in the background; this hook waits for it.
 #
-# Two steps, each once, each with its own stamp:
+# Three steps, each once, each with its own stamp:
 #   * tools/plugins: same commands and the same stamp as /usr/local/bin/woow-provision
 #     (first start of a new add-on only);
+#   * the Hermes 1.x defaults (0.1.25): legacy Dashboard sessions, no suggested next message, no
+#     proactive cron jobs, goals up to 20 turns, no unattended plugin updates; each written only
+#     while config.yaml has no value for it, so an add-on from 0.1.24 or earlier gets them on its
+#     first 1.x start and a member's later choice is kept;
 #   * the four defaults of s6-rc.d/woow-provision/run, written only while a key has no
 #     value. Up to 0.1.21 they were never written: `config get` prints an "install out
 #     of sync (pnpm ...)" notice on stderr and the check read it as a value. The first
@@ -30,13 +34,14 @@ PYTHON=${WOOW_FIRST_CONFIG_PYTHON:-/opt/hermes/.venv/bin/python3}
 WAIT_S=${WOOW_FIRST_CONFIG_WAIT:-180}
 POLICY_STAMP="$DATA/.woow-policy-v1"
 DEFAULTS_STAMP="$DATA/.woow-defaults-v1"
+DEFAULTS_1X_STAMP="$DATA/.woow-defaults-1x-v1"
 export HOME="$DATA"
 cd "$DATA" || exit 0
 hermes_cli() { s6-setuidgid hermes "$HERMES_BIN" "$@"; }
 
-# Each `config get` costs about 3 s here, so later starts (both stamps there) skip the
+# Each `config get` costs about 3 s here, so later starts (all stamps there) skip the
 # hook entirely; the service still checks the defaults after the start.
-[[ -f $POLICY_STAMP && -f $DEFAULTS_STAMP ]] && exit 0
+[[ -f $POLICY_STAMP && -f $DEFAULTS_STAMP && -f $DEFAULTS_1X_STAMP ]] && exit 0
 
 # 01-hermes-setup can leave the default plugins pass installing in the background
 # (hermes-mobile-app-connector). It commits plugins.enabled when it is done, and the
@@ -81,6 +86,54 @@ if [[ ! -f $POLICY_STAMP ]]; then
     else
         echo "[woow-first-config] tools/plugins step failed; woow-provision does it after the start" >&2
     fi
+fi
+
+# Hermes 1.x defaults (0.1.25). Upstream ships these keys with values that cost model requests or
+# change the add-on's behaviour: a suggested next message after every reply (one extra request),
+# proactive cron jobs, goals up to 250 turns, unattended plugin updates that replace the pinned
+# plugins, and an unset dashboard.sessions read as "gateway" (web_server_session_relay.sessions_mode),
+# which would move the legacy Dashboard's chats to the gateway. `config get` prints the upstream
+# default for a key config.yaml does not have, so "absent" is read from config.yaml itself (missing
+# or null). Same keys and values as the Podman stack (woow-provision) and the k3s chart
+# (hermes.firstStartDefaults); test-first-config.py keeps them in step.
+absent_1x() { # absent_1x <dotted.key>: 0 no value (missing or null), 1 has a value, 2 unreadable
+    s6-setuidgid hermes "$PYTHON" -I - "$DATA/config.yaml" "$1" <<'PY'
+import sys
+try:
+    import yaml
+    try:
+        doc = yaml.safe_load(open(sys.argv[1])) or {}
+    except FileNotFoundError:
+        doc = {}
+except Exception:
+    sys.exit(2)
+for part in sys.argv[2].split("."):
+    if not isinstance(doc, dict) or doc.get(part) is None:
+        sys.exit(0)
+    doc = doc[part]
+sys.exit(1)
+PY
+}
+if [[ ! -f $DEFAULTS_1X_STAMP ]]; then
+    ok_1x=1
+    for kv in dashboard.sessions=legacy display.prompt_suggestions=false cron.proactive=false \
+              goals.max_turns=20 plugins.auto_apply=false; do
+        key=${kv%%=*} value=${kv#*=}
+        absent_1x "$key"; rc=$?
+        [[ $rc == 1 ]] && continue
+        if [[ $rc != 0 ]]; then
+            ok_1x=0
+            echo "[woow-first-config] could not read config.yaml for $key; the next start tries again" >&2
+            continue
+        fi
+        if hermes_cli config set "$key" "$value" >/dev/null; then
+            echo "[woow-first-config] set $key = $value"
+        else
+            ok_1x=0
+            echo "[woow-first-config] could not set $key; the next start tries again" >&2
+        fi
+    done
+    [[ $ok_1x == 1 ]] && s6-setuidgid hermes touch "$DEFAULTS_1X_STAMP"
 fi
 
 [[ -f $DEFAULTS_STAMP ]] && exit 0

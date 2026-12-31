@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""The Agent Connect rc.6 pin: one line in vendor/paseo/PROVENANCE.json, checked against GitHub.
+"""The Agent Connect rc.7 pin: one line in vendor/paseo/PROVENANCE.json, checked against GitHub.
 
 `"commit"` in vendor/paseo/PROVENANCE.json is the only place this repository names the plugin commit
 the add-on recommends and bundles the host files of. Docs point to that file instead of repeating it,
 so moving to the tagged release is a one-line change. This check enforces that, and:
 
-  * while tag v0.1.5-rc.6 does not exist, the pin must be the reviewed candidate (plugin PR #24 head)
+  * while tag v0.1.5-rc.7 does not exist, the pin must be the reviewed candidate (r55 local candidate,
+    one commit on rc.6 d16b7ec: ws 8.23.4, runtime r6; to be re-keyed to the plugin PR head once opened)
     and carry "pre_tag_candidate" on the same line (the add-on PR stays a draft; nothing here is a
     release);
   * once the tag exists, the pin must equal the commit the tag points to and "pre_tag_candidate" must
@@ -16,6 +17,9 @@ so moving to the tagged release is a one-line change. This check enforces that, 
     ones DOCS/README/CHANGELOG tell members.
 
 --offline skips the GitHub lookups (tag and raw files) and keeps the local structure checks.
+--plugin-source <git dir> reads the pinned commit's files from a local plugin clone instead of
+raw.githubusercontent.com (for a candidate that is not on GitHub yet); the tag lookup still uses GitHub
+unless --offline is also given.
 """
 import hashlib
 import json
@@ -29,9 +33,9 @@ ADDON = pathlib.Path(__file__).resolve().parents[1]
 REPO = ADDON.parent
 PROVENANCE = ADDON / "vendor/paseo/PROVENANCE.json"
 PLUGIN = "WOOWTECH/hermes-paseo-plugin"
-TAG = "v0.1.5-rc.6"
-# Reviewed rc.6 candidate (plugin PR #24 head); valid only while the tag does not exist.
-CANDIDATE = "1afcf35486ee3fa52900e200043f1eb20be6a5cf"
+TAG = "v0.1.5-rc.7"
+# Reviewed rc.7 candidate (local r55 branch rc7-candidate-r55); valid only while the tag does not exist.
+CANDIDATE = "50acce81597def9dda2cca1118b75473f649958d"
 HOST_FILES = ("dashboard_control.py", "profile_lifecycle.py", "resource_limits.py", "hermes")
 SELF = "hermes/test/test-paseo-pin.py"
 PIN_FILE = "hermes/vendor/paseo/PROVENANCE.json"
@@ -47,6 +51,17 @@ def check(condition, message):
 def fetch(url):
     with urllib.request.urlopen(url, timeout=30) as response:
         return response.read()
+
+
+args = sys.argv[1:]
+plugin_source = args[args.index("--plugin-source") + 1] if "--plugin-source" in args else None
+
+
+def pinned_file(commit, name):
+    if plugin_source:
+        return subprocess.run(["git", "-C", plugin_source, "show", f"{commit}:{name}"],
+                              capture_output=True, check=True).stdout
+    return fetch(f"https://raw.githubusercontent.com/{PLUGIN}/{commit}/{name}")
 
 
 text = PROVENANCE.read_text()
@@ -75,7 +90,7 @@ for name in tracked.decode().split("\0"):
     if target and target[:10] in body:
         failures.append(f"{name} repeats the Agent Connect pin; point to vendor/paseo/PROVENANCE.json instead")
     if CANDIDATE[:10] in body:
-        failures.append(f"{name} names the rc.6 candidate commit")
+        failures.append(f"{name} names the rc.7 candidate commit")
 
 docs = (ADDON / "DOCS.md").read_text()
 readme = (ADDON / "README.md").read_text()
@@ -104,23 +119,24 @@ if "--offline" not in sys.argv[1:]:
         check(target == CANDIDATE, f"{TAG} is not published: the only allowed pin is the reviewed candidate")
         check(marked, f"{TAG} is not published: keep pre_tag_candidate on the commit line")
     if target:
-        raw = f"https://raw.githubusercontent.com/{PLUGIN}/{target}/"
+        def raw_file(name):
+            return pinned_file(target, name)
         for name in HOST_FILES:
-            check(fetch(raw + "host/" + name) == (ADDON / "vendor/paseo" / name).read_bytes(),
+            check(raw_file("host/" + name) == (ADDON / "vendor/paseo" / name).read_bytes(),
                   f"host/{name} at the pin differs from the bundled host file")
-        plugin_version = re.search(r"^version: (\S+)$", fetch(raw + "plugin.yaml").decode(), re.M)
+        plugin_version = re.search(r"^version: (\S+)$", raw_file("plugin.yaml").decode(), re.M)
         check(plugin_version and plugin_version.group(1) == pin.get("version"),
               "plugin.yaml version at the pin differs from PROVENANCE.json version")
-        package = json.loads(fetch(raw + "runtime/package.json"))
-        lock = hashlib.sha256(fetch(raw + "runtime/package-lock.json")).hexdigest()
+        package = json.loads(raw_file("runtime/package.json"))
+        lock = hashlib.sha256(raw_file("runtime/package-lock.json")).hexdigest()
         revision = f"{package['version']}-{lock[:12]}"
-        layout = fetch(raw + "src/runtime-layout.mjs").decode()
+        layout = raw_file("src/runtime-layout.mjs").decode()
         suffix = re.search(r"PASEO_VERSION\+'-(r\d+)-'\+lockSha256\.slice\(0,12\)", layout)
         check(suffix and package["version"].endswith("-" + suffix.group(1)),
               "runtime/package.json version and src/runtime-layout.mjs revision disagree")
         for name, body in (("DOCS.md", docs), ("README.md", readme), ("CHANGELOG.md", top)):
             check(f"`{revision}`" in body, f"{name} must name runtime {revision}")
-        peak = re.search(r"INSTALL_PEAK_MIB = (\d+);", fetch(raw + "src/host-capacity.mjs").decode())
+        peak = re.search(r"INSTALL_PEAK_MIB = (\d+);", raw_file("src/host-capacity.mjs").decode())
         check(peak is not None, "src/host-capacity.mjs INSTALL_PEAK_MIB not found")
         if peak:
             for name, body in (("DOCS.md", docs), ("CHANGELOG.md", top)):
@@ -134,7 +150,8 @@ if failures:
         print("FAIL:", failure)
     sys.exit(1)
 print(f"ok: Agent Connect pin {target[:12]} ({state}); host files, version, runtime and space "
-      + ("checked against GitHub" if state != "offline" else "not fetched (offline)"))
+      + ((f"checked against the local plugin clone {plugin_source}" if plugin_source else "checked against GitHub")
+         if state != "offline" else "not fetched (offline)"))
 if state == "pending":
     print(f"::warning::Agent Connect {TAG} is not tagged yet: vendor/paseo/PROVENANCE.json pins the "
           "reviewed candidate; keep this PR a draft. After the tag: replace the commit line (one line).")

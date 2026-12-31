@@ -57,12 +57,12 @@ assert not names & {line.split("==")[0] for line in base}
 
 # 3. check-deps.py on made-up sites.
 GOOD = {
-    "ddgs": ("9.16.0", ["click>=8.1.8", "primp>=1.3.1", "lxml>=4.9.4", 'pytest>=8.4.1; extra == "dev"',
+    "ddgs": ("9.16.1", ["click>=8.1.8", "primp>=1.3.1", "lxml>=4.9.4", 'pytest>=8.4.1; extra == "dev"',
                         'fastapi>=0.135.1; extra == "api"']),
     "primp": ("2.0.2", ["certifi ; extra == 'dev'",
                         "typing-extensions ; python_full_version < '3.12' and extra == 'dev'"]),
-    "click": ("8.5.0", []),
-    "lxml": ("6.1.3", ['cssselect>=0.7; extra == "cssselect"']),
+    "click": ("8.5.1", []),
+    "lxml": ("6.2.1", ['cssselect>=0.7; extra == "cssselect"']),
 }
 PINS = {"ddgs.txt": installed, "ddgs-base.txt": base}
 
@@ -91,10 +91,10 @@ with tempfile.TemporaryDirectory() as tmp:
 
     cases = {
         "primp 2.0.3": ({**GOOD, "primp": ("2.0.3", [])}, (), "primp is 2.0.3, pinned 2.0.2"),
-        "lxml from a newer base": ({**GOOD, "lxml": ("6.2.0", [])}, (), "lxml is 6.2.0, pinned 6.1.3"),
+        "lxml from a newer base": ({**GOOD, "lxml": ("6.3.0", [])}, (), "lxml is 6.3.0, pinned 6.2.1"),
         "click missing": ({k: v for k, v in GOOD.items() if k != "click"}, (), "click is not installed"),
-        "new requirement": ({**GOOD, "ddgs": ("9.16.0", GOOD["ddgs"][1] + ["httpx>=0.28"])}, (),
-                            "ddgs 9.16.0 needs httpx, which deps/ does not pin"),
+        "new requirement": ({**GOOD, "ddgs": ("9.16.1", GOOD["ddgs"][1] + ["httpx>=0.28"])}, (),
+                            "ddgs 9.16.1 needs httpx, which deps/ does not pin"),
         "primp twice": (GOOD, (("primp", ("2.0.3", [])),), "primp is installed 2 times"),
     }
     for label, (packages, extra, message) in cases.items():

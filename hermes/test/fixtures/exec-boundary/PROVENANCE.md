@@ -1,16 +1,17 @@
 # HA exec-boundary regression sources
 
-Current fixture source: official Hermes Agent **v0.23.6**, commit
-`a6d60eda2aa6d0bf59189a79647ca8e35600a141`, `docker/<filename>`.
-Both files are byte-identical to the v0.22.5 reviewed baseline.
-`main-wrapper.sh` removes virtualenv activation and correctly forwards leading
-Hermes options (such as `-p team gateway run`); both token-clearing boundaries
-remain before any exec and after `with-contenv` re-entry.
+Current fixture source: official Hermes Agent **v1.1.2**, commit
+`d8778557d325ba4ad5c7da02ec9717c7e7b72e66`, `docker/<filename>` (add-on 0.1.25).
+Relative to v0.23.6 both files now resolve `id`, `s6-setuidgid` and `with-contenv`
+by absolute path and hand the dropped process a PATH with the hermes user's
+`~/.local/bin` after the venv bin; the token-clearing anchors (`set -e`, and in
+`main-wrapper.sh` the re-entry marker) are unchanged, so the patch is the same.
+The test relocates `/usr/bin/id` to its double like the other fixed paths.
 
 | File | SHA256 |
 | --- | --- |
-| `hermes-exec-shim.sh` | `57637e73c8db76aa84a38e4a2edb1b155bfd86a2e89a8d4c38c4546ee1175985` |
-| `main-wrapper.sh` | `9aa0d6e3d3d08ed14b9a7a48fe7cca0535ec614472cc3fc752eb4772e2beb745` |
+| `hermes-exec-shim.sh` | `5d32fd865c5647b770b6a7e69dbaa81371b669e1830f6631bcf497409cc6eac3` |
+| `main-wrapper.sh` | `09b57fd680a3b75fc6701d861ce3f25de970aa7f6fc0ae623fd5aecd94aa0de4` |
 
 ## Boundary and checks
 

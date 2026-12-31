@@ -152,6 +152,33 @@ Home Assistant cannot limit an add-on's memory. Hermes with a browser session ca
 the log warns when less than 4 GiB is available at start.
 
 
+## Upgrading to add-on 0.1.25
+
+Hermes core moves from 0.23.6 to upstream **v1.1.2** (phase 1). Options, ports, permissions and the
+dashboard you use stay the same: the HA sidebar and port 9119 still serve the legacy `hermes dashboard`,
+not the 1.x Webapp. Upstream marks that dashboard deprecated with no removal version. What changes:
+
+- **Take a backup of the add-on first.** On its first start Hermes 1.1.2 migrates `config.yaml`
+  (config version 56 to 61) and `state.db` (schema 34 to 35). There is no way back to 0.23.6 on the
+  same data; to go back, restore that backup and install 0.1.24.
+- **Five 1.x defaults, written once where `config.yaml` has no value**, before the dashboard starts:
+  `dashboard.sessions: legacy` (1.1.2 reads an unset value as `gateway`), `display.prompt_suggestions:
+  false` (no extra model request after each reply), `cron.proactive: false`, `goals.max_turns: 20`
+  (1.x default 250) and `plugins.auto_apply: false` (plugins are not updated on their own). A value
+  you change later is kept.
+- **The upstream 1.0.1 Dashboard security fix is part of 1.1.2**; 0.1.24's patch is gone.
+- **HA sidebar:** 1.x gzips API responses; the Ingress path asks for them uncompressed, so the
+  sidebar gets plain JSON. The LAN port is unchanged.
+- **Web search packages:** ddgs 9.16.1 and primp 2.0.2, the versions the 1.1.2 base ships, pinned
+  by hash in `deps/ddgs.txt`.
+- **Agent Connect:** the add-on now recommends plugin `v0.1.5-rc.7` with Paseo runtime
+  `0.11.2-r6-5f7513d7a894` (`ws` 8.23.4), commit in
+  [`vendor/paseo/PROVENANCE.json`](https://github.com/WOOWTECH/Woow_ha_hermes_add_on/blob/v0.1.25/hermes/vendor/paseo/PROVENANCE.json)
+  (a reviewed candidate until the rc.7 tag exists). The four host files are byte-identical to rc.5
+  and rc.6. Updating an installed plugin prepares r6 next to the running runtime and keeps the
+  older ones; check first that `/opt/data` has at least 1536 MiB free. The steps are those of
+  0.1.22 below with the rc.7 commit in place of `<rc6>`.
+
 ## Upgrading to add-on 0.1.24
 
 Options, ports, base image and Agent Connect (plugin `v0.1.5-rc.6`, Paseo runtime

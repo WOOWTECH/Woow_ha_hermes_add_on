@@ -103,7 +103,7 @@ def run(phase):
                 check("identity " + name, digest(data / "secrets" / name) == expected)
             check("Supervisor options survive", json.loads((data / "options.json").read_text()) == state["options"])
             health = api("/api/health")
-            check("dashboard JSON health", isinstance(health, dict) and health.get("ok") is True and health.get("version") == "0.23.6" and health.get("commit") == "a6d60eda2aa6d0bf59189a79647ca8e35600a141")
+            check("dashboard JSON health", isinstance(health, dict) and health.get("ok") is True and health.get("version") == "1.1.2" and health.get("commit") == "d8778557d325ba4ad5c7da02ec9717c7e7b72e66")
     except Exception as error:
         # The exception type is enough to distinguish infrastructure/API errors;
         # raw errors can include sensitive URLs or response content.

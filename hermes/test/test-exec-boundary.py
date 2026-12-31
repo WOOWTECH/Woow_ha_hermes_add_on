@@ -19,8 +19,8 @@ UNPATCHED = "--unpatched" in sys.argv
 if UNPATCHED:
     sys.argv.remove("--unpatched")
 HASHES = {
-    "hermes-exec-shim.sh": "57637e73c8db76aa84a38e4a2edb1b155bfd86a2e89a8d4c38c4546ee1175985",
-    "main-wrapper.sh": "9aa0d6e3d3d08ed14b9a7a48fe7cca0535ec614472cc3fc752eb4772e2beb745",
+    "hermes-exec-shim.sh": "5d32fd865c5647b770b6a7e69dbaa81371b669e1830f6631bcf497409cc6eac3",
+    "main-wrapper.sh": "09b57fd680a3b75fc6701d861ce3f25de970aa7f6fc0ae623fd5aecd94aa0de4",
 }
 TOKENS = ("SUPERVISOR_TOKEN", "HASSIO_TOKEN")
 
@@ -83,6 +83,8 @@ class ShellBoundary(unittest.TestCase):
             source = source.replace("/opt/hermes", str(self.root / "hermes"))
             source = source.replace("/opt/data", str(self.data))
             source = source.replace("/command/", str(self.bin) + "/")
+            # 1.1.2 calls id by absolute path (the branch that decides the drop); use the double.
+            source = source.replace("/usr/bin/id ", str(self.bin / "id") + " ")
             target = self.root / name
             target.write_text(source)
             self.scripts[name] = target

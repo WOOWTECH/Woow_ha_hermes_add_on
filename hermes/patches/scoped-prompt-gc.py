@@ -15,8 +15,8 @@ STORAGE_SOURCE = "persistence/sqlite/conversation/_store/sessions.py"
 
 SPECS = {
     STORAGE_SOURCE: (
-        "aadcabfa76108df3f9917df11e2e6a28e2cbb257a21afd6e76f5b05dbe6f7a8a",
-        "a401206f8e808663bda46eec82fbdf7f1736ff70ee6d805c3d8b5871667bafec",
+        "5e8f131b13a73bd9d1d46ddabb0f32e85cd377c744ebf0236b53fe4f2b08705c",  # v1.1.2 (0.1.25)
+        "741d838167959c5eb2bb642104dd6b320773974dd072befa9a531cd06fefb5bf",
     ),
     "hermes_state.py": (
         "696fd2d37d66a599228f5b1be5d5b76423b744149c83a2fbd59bf3f45a5f3891",

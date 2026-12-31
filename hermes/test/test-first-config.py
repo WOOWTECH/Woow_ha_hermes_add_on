@@ -86,9 +86,21 @@ else:
 json.dump(cfg, open(cfg_path, "w"))
 ''' % NOTICE
 SETUIDGID = '#!/bin/sh\nshift\nexec "$@"\n'
-FAKE_PY = '#!/bin/sh\necho "python $*" | tr "\\n" " " >> "$HOME/calls.log"; echo >> "$HOME/calls.log"\n[ "${FAKE_LOCK:-}" = busy ] && exit 1\nexit 0\n'
+# `python -I - <config.yaml> <key>` is the 1.x defaults' absent check: answered from the fake's config.json
+# (0 = no value, 1 = has one), not logged. Anything else is the installer wait.
+FAKE_PY = ('#!/bin/sh\nif [ "$1" = -I ]; then exec python3 -I -c \'import json, os, sys\n'
+           'p = os.path.join(os.environ["HOME"], "config.json")\n'
+           'cfg = json.load(open(p)) if os.path.exists(p) else {}\n'
+           'sys.exit(0 if cfg.get(sys.argv[1]) is None else 1)\' "$4"; fi\n'
+           'echo "python $*" | tr "\\n" " " >> "$HOME/calls.log"; echo >> "$HOME/calls.log"\n'
+           '[ "${FAKE_LOCK:-}" = busy ] && exit 1\nexit 0\n')
 FIVE = {"platforms.webhook.enabled": "true", "platforms.webhook.extra.port": "8644", "web.search_backend": "ddgs",
         "web.extract_backend": "parallel"}
+# Hermes 1.x defaults (0.1.25), own stamp; the same keys and values as Podman woow-provision and the
+# k3s chart's hermes.firstStartDefaults.
+ONE_X = {"dashboard.sessions": "legacy", "display.prompt_suggestions": "false", "cron.proactive": "false",
+         "goals.max_turns": "20", "plugins.auto_apply": "false"}
+assert "for kv in " + " ".join(f"{k}={v}" for k, v in ONE_X.items()).replace("goals.max_turns", "\\\n              goals.max_turns") in TEXT
 
 
 def run(data: pathlib.Path, bindir: pathlib.Path, **env):
@@ -122,11 +134,13 @@ with tempfile.TemporaryDirectory() as tmp:
     assert cfg["tools"] == ["video", "context_engine"] and cfg["plugins"] == ["disk-cleanup", "security-guidance"], cfg
     assert {k: cfg.get(k) for k in FIVE} == FIVE, cfg
     assert (data / ".woow-policy-v1").exists() and (data / ".woow-defaults-v1").exists()
-    assert r.stdout.count("[woow-first-config] set ") == 4, r.stdout
+    # 4 defaults + the five 1.x defaults (own stamp)
+    assert r.stdout.count("[woow-first-config] set ") == 9, r.stdout
+    assert {k: cfg.get(k) for k in ONE_X} == ONE_X and (data / ".woow-defaults-1x-v1").exists(), cfg
     log = calls(data)
     assert log[0].startswith("python -c") and "installer_lock" in log[0] and log[0].rstrip().endswith(" 180"), log[0]
     writes = [c for c in log[1:] if not c.startswith("config get")]
-    assert len(writes) == 8, writes
+    assert len(writes) == 13, writes
 
     # second start: the hook calls hermes not at all (no boot delay; the service checks the defaults after the start)
     r = run(data, bindir)
@@ -146,9 +160,25 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (data / ".woow-defaults-v1").exists()
     log = calls(data)
     assert not any(c.startswith(("tools ", "plugins ")) for c in log), log
-    assert sum(c.startswith("config set") for c in log) == 4, log
+    assert sum(c.startswith("config set") for c in log) == 9, log
+    assert {k: cfg.get(k) for k in ONE_X} == ONE_X, cfg
     r = run(data, bindir)
     assert r.returncode == 0 and r.stdout == "" and calls(data) == [], r
+
+    # an add-on from 0.1.22-0.1.24 (both older stamps there): its first 1.x start writes only the
+    # five 1.x defaults, once; values the member chose (here dashboard.sessions, goals.max_turns) are kept
+    for label, start in (("pre-1x", {}), ("member-choice", {"dashboard.sessions": "gateway", "goals.max_turns": "50"})):
+        data = tmp / label; data.mkdir()
+        (data / ".woow-policy-v1").touch(); (data / ".woow-defaults-v1").touch()
+        (data / "config.json").write_text(json.dumps(start))
+        r = run(data, bindir)
+        assert r.returncode == 0 and (data / ".woow-defaults-1x-v1").exists(), (label, r)
+        assert {k: config(data).get(k) for k in ONE_X} == {**ONE_X, **start}, (label, config(data))
+        log = calls(data)
+        assert [c for c in log if c.startswith("config set")] == [
+            f"config set {k} {v}" for k, v in ONE_X.items() if k not in start], (label, log)
+        r = run(data, bindir)
+        assert r.returncode == 0 and r.stdout == "" and calls(data) == [], (label, r)
 
     # a value the member set is kept; WEBHOOK_PORT from the add-on env is used
     data = tmp / "kept"; data.mkdir()

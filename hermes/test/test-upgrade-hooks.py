@@ -56,8 +56,8 @@ class UpgradeHooks(unittest.TestCase):
                 if self.path == "/api/auth/me":
                     return self.reply(200, owner.identity)
                 if self.path == "/api/health":
-                    return self.reply(200, {"ok": True, "version": "0.23.6",
-                                            "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141"})
+                    return self.reply(200, {"ok": True, "version": "1.1.2",
+                                            "commit": "d8778557d325ba4ad5c7da02ec9717c7e7b72e66"})
                 sid = self.path.split("/")[3].split("?")[0]
                 row = owner.sessions.get(sid)
                 self.reply(200 if row else 404, row or {"detail": "Not found"})

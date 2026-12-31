@@ -6,7 +6,7 @@
 #
 # The ARG is deliberately not called BUILD_FROM: the Supervisor overrides
 # BUILD_FROM with its own base image when it builds a local add-on.
-ARG HERMES_BASE=docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+ARG HERMES_BASE=docker.io/nousresearch/hermes-agent:v1.1.2@sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312
 FROM ${HERMES_BASE}
 USER root
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -58,12 +58,8 @@ RUN BROWSER="$(/opt/hermes/.venv/bin/python -c 'from hermes_cli.browser_runtime 
  && /command/s6-setuidgid hermes "$BROWSER" --version
 
 # Own patches to upstream code. They exit 1 when an anchor is missing.
-# 0.1.24: upstream-1.0.1-dashboard.py applies the upstream hermes-agent 1.0.1 security fix
-# (Dashboard) from upstream-1.0.1-dashboard.diff; input and output files are SHA-256 pinned.
 COPY patches/ /tmp/woow-own-patches/
 RUN python3 /tmp/woow-own-patches/upstream-contract.py \
- && python3 /tmp/woow-own-patches/upstream-1.0.1-dashboard.py \
- && python3 /tmp/woow-own-patches/upstream-1.0.1-dashboard.py --check \
  && python3 /tmp/woow-own-patches/ha-restore-ownership.py \
  && python3 /tmp/woow-own-patches/ha-restore-ownership.py --check \
  && /bin/sh -n /opt/hermes/docker/stage2-hook.sh \
@@ -94,6 +90,8 @@ COPY rootfs/ /
 # Reviewed operator adapter: reload only the supervised Dashboard, retain the
 # native privilege-drop shim and all non-Dashboard CLI behavior.
 COPY --chmod=0555 vendor/paseo/dashboard_control.py vendor/paseo/profile_lifecycle.py vendor/paseo/resource_limits.py /opt/hermes-paseo-dashboard-control/
+# 1.x: .venv/bin/hermes is a symlink to ../../libexec/hermes; replace the link, not its target.
+RUN rm -f /opt/hermes/.venv/bin/hermes
 COPY --chmod=0555 vendor/paseo/hermes /opt/hermes/.venv/bin/hermes
 RUN chmod 0755 /etc/cont-init.d/00-woow-options /etc/cont-init.d/020-woow-provision /etc/cont-init.d/035-woow-first-config \
                /etc/cont-init.d/03-woow-dotenv /etc/cont-init.d/04-woow-state-checkpoint-mark \
