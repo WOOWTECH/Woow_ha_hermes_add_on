@@ -14,6 +14,14 @@ Dashboard（上游已標示淘汰、但沒寫哪一版移除），還不換成 1
 - **1.x 第一次啟動會寫五個預設值，只寫還沒有值的**（會員之後自己改的會保留）：Dashboard 對話照舊
   （`dashboard.sessions: legacy`）、不在每次回覆後多問一次「建議下一句」、不主動排程、goals 上限 20 輪、
   外掛不自動更新。
+- **1.x 新的上游預設插件第一階段不自動安裝**：上游 1.x 每個 home 第一次啟動會從 GitHub 裝並啟用
+  `google`（Gemini）、`qqbot`、`weixin`。新的開機腳本 `cont-init.d/004-woow-hold-defaults` 在上游
+  `01-hermes-setup` 之前，把這三個記進上游自己的帳本 `_default_plugins_installed`，上游就不會裝。
+  已經在用的（模型供應商是 Gemini，或設了 QQ Bot／微信金鑰）不擋，照上游遷移裝上，功能不會消失；
+  已經裝上的不會被停用（要停用：`hermes plugins disable <名字>`，不刪資料）。
+  `hermes-mobile-app-connector`（0.23.6 起就是預設）、Agent Connect、會員自己裝的插件都不受影響；
+  要用被擋的插件請執行 `hermes plugins install <名字>`。已知缺口：add-on 執行中新建的 profile
+  仍會被上游裝上這三個。
 - **HA 側邊欄回正常 JSON**：1.x 會壓縮 API 回應，Ingress 這條路改成要未壓縮的。
 - **網頁搜尋套件**：1.1.2 底已內含 ddgs 9.16.1、primp 2.0.2，照這些版本固定並核對雜湊。
 - **資料**：第一次啟動 Hermes 會自動升級 `config.yaml` 和 `state.db`，升上去就不能在同一份資料退回

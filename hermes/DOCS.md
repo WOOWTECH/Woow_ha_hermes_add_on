@@ -166,6 +166,15 @@ not the 1.x Webapp. Upstream marks that dashboard deprecated with no removal ver
   false` (no extra model request after each reply), `cron.proactive: false`, `goals.max_turns: 20`
   (1.x default 250) and `plugins.auto_apply: false` (plugins are not updated on their own). A value
   you change later is kept.
+- **The 1.x default plugins are not installed (phase 1).** Upstream 1.x installs and enables
+  `google` (Gemini), `qqbot` and `weixin` from GitHub on the first start of each home. The start hook
+  `cont-init.d/004-woow-hold-defaults` records them in upstream's ledger `_default_plugins_installed`
+  before upstream's setup runs, so none of them is installed. A home that uses one (Gemini provider,
+  QQ Bot or Weixin credentials) is left to upstream, which installs it so the feature keeps working.
+  Nothing already installed is disabled (`hermes plugins disable <name>` turns one off and keeps its
+  data). `hermes-mobile-app-connector`, Agent Connect and your own plugins are not affected; to use a
+  held plugin run `hermes plugins install <name>`. A profile created while the add-on runs still gets
+  the three from upstream.
 - **The upstream 1.0.1 Dashboard security fix is part of 1.1.2**; 0.1.24's patch is gone.
 - **HA sidebar:** 1.x gzips API responses; the Ingress path asks for them uncompressed, so the
   sidebar gets plain JSON. The LAN port is unchanged.

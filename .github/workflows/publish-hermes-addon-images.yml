@@ -190,6 +190,19 @@ jobs:
             -v "${PWD}/hermes/test:/t:ro" --entrypoint /opt/hermes/.venv/bin/python \
             ha-hermes-candidate:smoke /t/test-core-relay-drops-proof-image.py
 
+      # 0.1.25 phase 1: cont-init.d/004-woow-hold-defaults records google, qqbot and weixin in the
+      # upstream default-plugin ledger before stage2, so upstream installs none of them; a home that
+      # uses one (Gemini provider, QQ/Weixin credentials) keeps it. Root, no network, homes in /tmp.
+      - name: Check the 1.x default plugins are held
+        run: |
+          docker run --rm --network none --read-only --user 0:0 \
+            --cap-drop ALL --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE \
+            --security-opt no-new-privileges --memory 768m --cpus 1 --pids-limit 96 \
+            --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 \
+            -e PYTHONDONTWRITEBYTECODE=1 -v "${PWD}/hermes:/tests:ro" \
+            --entrypoint /opt/hermes/.venv/bin/python \
+            ha-hermes-candidate:smoke /tests/test/test-hold-defaults.py
+
       - name: Check restored application ownership
         run: |
           docker run --rm --network none --read-only --user 0:0 \

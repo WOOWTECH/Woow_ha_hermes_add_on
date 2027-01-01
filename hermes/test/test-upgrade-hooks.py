@@ -139,6 +139,48 @@ class UpgradeHooks(unittest.TestCase):
         self.sessions.clear()
         self.assertEqual(self.hook("verify")[0], 1)
 
+    def test_installed_1x_default_plugin_is_reported(self):
+        self.assertEqual(self.hook("seed")[0], 0)
+        (self.root / "home/plugins/qqbot").mkdir(parents=True)
+        code, report = self.hook("verify")
+        self.assertEqual(code, 1)
+        self.assertIn({"name": "1.x default plugin not installed: qqbot", "result": "fail"}, report["checks"])
+        self.assertIn({"name": "1.x default plugin not installed: google", "result": "pass"}, report["checks"])
+
+
+class HoldDefaultsHook(unittest.TestCase):
+    """0.1.25: the hook that holds the 1.x default plugins runs after the options and before stage2."""
+
+    def test_runs_between_options_and_upstream_setup(self):
+        hooks = sorted(p.name for p in (ADDON / "rootfs/etc/cont-init.d").iterdir())
+        self.assertIn("004-woow-hold-defaults", hooks)
+        # s6 runs cont-init.d in byte order; 01-hermes-setup comes from the base image.
+        order = sorted(hooks + ["01-hermes-setup"])
+        self.assertLess(order.index("00-woow-options"), order.index("004-woow-hold-defaults"))
+        self.assertLess(order.index("004-woow-hold-defaults"), order.index("01-hermes-setup"))
+
+    def test_image_makes_it_executable_and_checks_it(self):
+        dockerfile = (ADDON / "Dockerfile").read_text()
+        chmod = dockerfile[dockerfile.index("RUN chmod 0755 /etc/cont-init.d/"):]
+        chmod = chmod[:chmod.index("\n\n")]
+        self.assertIn("/etc/cont-init.d/004-woow-hold-defaults", chmod)
+        self.assertIn("bash -n /etc/cont-init.d/004-woow-hold-defaults", dockerfile)
+
+    def test_hook_holds_exactly_the_three_and_keeps_the_off_switch(self):
+        text = (ADDON / "rootfs/etc/cont-init.d/004-woow-hold-defaults").read_text()
+        self.assertTrue(text.startswith("#!/command/with-contenv bash\n"))
+        self.assertIn('"google qqbot weixin"', text)
+        self.assertIn("WOOW_HOLD_DEFAULT_PLUGINS:-} == off", text)
+        self.assertIn("feature_in_use(", text)
+        body = text[text.index("<<'PY'"):text.index("\nPY\n")]
+        self.assertNotIn("hermes-mobile-app-connector", body)  # a default since 0.23.6: not held
+        for untouched in ("plugins.enabled", "plugins.disabled", "allow_lazy_installs"):
+            self.assertNotIn("write_config_key(cfg, \"" + untouched, text)
+
+    def test_ci_runs_the_image_test(self):
+        workflow = (ADDON.parent / ".github/workflows/publish-hermes-addon-images.yml").read_text()
+        self.assertIn("test/test-hold-defaults.py", workflow)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

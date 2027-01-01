@@ -93,7 +93,8 @@ COPY --chmod=0555 vendor/paseo/dashboard_control.py vendor/paseo/profile_lifecyc
 # 1.x: .venv/bin/hermes is a symlink to ../../libexec/hermes; replace the link, not its target.
 RUN rm -f /opt/hermes/.venv/bin/hermes
 COPY --chmod=0555 vendor/paseo/hermes /opt/hermes/.venv/bin/hermes
-RUN chmod 0755 /etc/cont-init.d/00-woow-options /etc/cont-init.d/020-woow-provision /etc/cont-init.d/035-woow-first-config \
+RUN chmod 0755 /etc/cont-init.d/00-woow-options /etc/cont-init.d/004-woow-hold-defaults \
+               /etc/cont-init.d/020-woow-provision /etc/cont-init.d/035-woow-first-config \
                /etc/cont-init.d/03-woow-dotenv /etc/cont-init.d/04-woow-state-checkpoint-mark \
                /etc/cont-finish.d/99-woow-state-checkpoint /usr/local/bin/woow-provision \
                /etc/s6-overlay/s6-rc.d/woow-nginx/run /etc/s6-overlay/s6-rc.d/woow-provision/run
@@ -136,6 +137,9 @@ RUN set -e; \
     /opt/hermes/.venv/bin/python3 -I -c 'import sqlite3; assert hasattr(sqlite3.Connection, "setconfig") and sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE'; \
     /opt/hermes/.venv/bin/python3 -I /opt/woow/state_checkpoint.py --help >/dev/null; \
     test -x /usr/local/bin/hermes; \
+    test -x /etc/cont-init.d/004-woow-hold-defaults && bash -n /etc/cont-init.d/004-woow-hold-defaults; \
+    test -f /opt/hermes/cli-config.yaml.example; \
+    /opt/hermes/.venv/bin/python -I -c 'import sys; sys.path.insert(0, "/opt/hermes"); from hermes_cli.home_layout import HomeLayout; from hermes_cli.config_backend import read_config_doc, write_config_key; from hermes_cli.default_plugins import _INSTALLED_KEY; from hermes_cli.left_core_migration import LEFT_CORE, feature_in_use; from hermes_cli.left_core_migration.migrate import _INSTALLED_KEY as L; assert HomeLayout.initialize and _INSTALLED_KEY == "_default_plugins_installed" and L == "_left_core_installed" and {"google", "qqbot", "weixin"} <= {f.plugin for f in LEFT_CORE}'; \
     test ! -e /root/.cache/uv; \
     test -f /opt/woow/seed/skills/brainstorming/SKILL.md
 

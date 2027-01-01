@@ -1,0 +1,188 @@
+#!/command/with-contenv bash
+# shellcheck shell=bash
+# Phase 1 of Hermes 1.x: do not install the upstream 1.x default plugins (google, qqbot, weixin).
+#
+# Same file in Woow_podman_hermes, Woow_ha_hermes_add_on and the k3s chart; keep them identical.
+#
+# Upstream 1.1.2 installs every catalog plugin marked `default` once per home, from stage2
+# (01-hermes-setup: `hermes_cli.default_plugins ensure`), the CLI start and `hermes profile
+# create`. It skips a plugin a home has already recorded in `_default_plugins_installed`
+# (its own ledger in config.yaml). There is no switch for the defaults alone:
+# `security.allow_lazy_installs: false` also stops the left-core migration and every lazy
+# dependency install. So this hook, which runs before 01-hermes-setup, records the held
+# plugins in that ledger, with upstream's own one-key writer, as if they had been given once.
+#
+# Not recorded (upstream then does what it always does):
+#   * a plugin already in either ledger (`_default_plugins_installed`, `_left_core_installed`);
+#   * a plugin whose folder is already in <home>/plugins (installed earlier; not disabled here);
+#   * a plugin the home uses (upstream `feature_in_use`: a Gemini provider, QQ or Weixin
+#     credentials): the left-core migration installs it, so nobody loses a feature they use.
+# hermes-mobile-app-connector (a default since 0.23.6), Agent Connect and plugins a member
+# installs are not touched. A member who wants a held plugin runs `hermes plugins install <name>`.
+# Known gap: a profile created while the container runs gets the defaults from upstream
+# `hermes profile create` at once; the next start sees the folders and leaves them.
+#
+# Homes: $DATA and every $DATA/profiles/<name>/ with a config.yaml. A brand-new volume gets
+# config.yaml from cli-config.yaml.example first, as stage2 would seed it. Per home a stamp
+# (.woow-default-hold-v1, the held list) makes later starts skip it. Never touches
+# plugins.enabled/disabled, security.* or .env. WOOW_HOLD_DEFAULT_PLUGINS: names to hold
+# (default "google qqbot weixin"), "off" skips the hook. Any error is logged and the start
+# goes on; a home that was not done gets no stamp and is tried again on the next start.
+set -uo pipefail
+DATA=${WOOW_HOLD_DATA:-/opt/data}                    # overrides only for test/test-hold-defaults.py
+PYTHON=${WOOW_HOLD_PYTHON:-/opt/hermes/.venv/bin/python}
+export WOOW_HOLD_SRC=${WOOW_HOLD_SRC:-/opt/hermes}
+
+if [[ ${WOOW_HOLD_DEFAULT_PLUGINS:-} == off ]]; then
+    echo "[woow-hold-defaults] off (WOOW_HOLD_DEFAULT_PLUGINS=off)"
+    exit 0
+fi
+if [[ ${HERMES_CONFIG_BACKEND:-} == remote ]]; then
+    echo "[woow-hold-defaults] HERMES_CONFIG_BACKEND=remote: skipped"
+    exit 0
+fi
+[[ -d $DATA && ! -L $DATA ]] || exit 0
+
+HERMES_HOME="$DATA" "$PYTHON" -I -B - "$DATA" <<'PY' || echo "[woow-hold-defaults] not finished; tried again on the next start"
+import os
+import pwd
+import stat
+import sys
+from pathlib import Path
+
+sys.path.insert(0, os.environ["WOOW_HOLD_SRC"])
+DATA = Path(sys.argv[1])
+STAMP = ".woow-default-hold-v1"
+names = sorted(set((os.environ.get("WOOW_HOLD_DEFAULT_PLUGINS") or "google qqbot weixin").replace(",", " ").split()))
+stamp_text = " ".join(names) + "\n"
+account = pwd.getpwnam(os.environ.get("WOOW_HOLD_USER", "hermes"))
+
+
+def log(message):
+    print("[woow-hold-defaults] " + message, flush=True)
+
+
+def write_private(path, text, uid, gid, mode):
+    """Create or replace *path* (never through a symlink) with *text*, owned uid:gid."""
+    if path.is_symlink():
+        raise RuntimeError("refusing to write through symlink " + str(path))
+    tmp = path.with_name(path.name + ".woow-tmp")
+    if tmp.is_symlink() or tmp.exists():
+        tmp.unlink()
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)
+    try:
+        os.write(fd, text.encode() if isinstance(text, str) else text)
+        os.fchown(fd, uid, gid)
+        os.fchmod(fd, mode)
+    finally:
+        os.close(fd)
+    os.replace(tmp, path)
+
+
+config = DATA / "config.yaml"
+if not config.exists() and not config.is_symlink():
+    example = Path(os.environ["WOOW_HOLD_SRC"]) / "cli-config.yaml.example"
+    if not example.is_file():
+        log("no config.yaml and no " + str(example) + ": left to stage2")
+        sys.exit(0)
+    # What stage2 seeds (seed_one) and the owner/mode stage2 gives an existing config.yaml.
+    write_private(config, example.read_bytes(), account.pw_uid, account.pw_gid, 0o640)
+    log("seeded config.yaml from cli-config.yaml.example")
+
+def snapshot(home):
+    """Top-level names of *home* and every path under its backups/ (where the writer keeps copies)."""
+    found = set(os.listdir(home))
+    backups = home / "backups"
+    if backups.is_dir() and not backups.is_symlink():
+        for root, dirs, files in os.walk(backups):
+            found.update(os.path.join(root, n) for n in dirs + files)
+    return found
+
+
+def give_back(home, before, uid, gid):
+    """The writer's lock and last-good copy are created by root here: hand what is new to uid:gid."""
+    for name in snapshot(home) - before:
+        path = Path(name) if os.path.isabs(name) else home / name
+        walk = [path]
+        if path.is_dir() and not path.is_symlink():
+            for root, dirs, files in os.walk(path):
+                walk += [Path(root) / n for n in dirs + files]
+        for item in walk:
+            if item.lstat().st_uid == 0:
+                os.lchown(item, uid, gid)
+
+
+homes = [DATA]
+profiles = DATA / "profiles"
+if profiles.is_dir() and not profiles.is_symlink():
+    homes += sorted(p for p in profiles.iterdir()
+                    if p.is_dir() and not p.is_symlink() and (p / "config.yaml").is_file())
+# Reading and writing config.yaml leaves a last-good copy under backups/ and a lock file; as
+# root here, they are handed to the owner of that home's config.yaml at the end.
+before = {home: snapshot(home) for home in homes}
+
+from hermes_cli.home_layout import HomeLayout
+
+# Root runs this with HERMES_HOME on the volume. Upstream's loaders create the whole home
+# skeleton (SOUL.md, logs, sessions, ...) on first use; stage2 does that, as hermes, right
+# after this hook. Do not do it here, as root.
+HomeLayout.initialize = lambda self, *args, **kwargs: None
+from hermes_cli.config_backend import read_config_doc, write_config_key
+from hermes_cli.default_plugins import _INSTALLED_KEY
+from hermes_cli.left_core_migration import LEFT_CORE, feature_in_use
+from hermes_cli.left_core_migration.migrate import _INSTALLED_KEY as _LEFT_CORE_KEY
+
+failed = 0
+for home in homes:
+    try:
+        cfg = home / "config.yaml"
+        stamp = home / STAMP
+        if cfg.is_symlink():
+            raise RuntimeError("config.yaml is a symlink")
+        if not cfg.is_file():
+            continue
+        if stamp.is_file() and not stamp.is_symlink() and stamp.read_text() == stamp_text:
+            continue
+        doc = read_config_doc(cfg)  # raises on a file that does not parse: no write, no stamp
+        doc = {} if doc is None else doc
+        if not isinstance(doc, dict):
+            raise RuntimeError("config.yaml is not a mapping")
+        own = doc.get(_INSTALLED_KEY)
+        own = [str(n) for n in own] if isinstance(own, list) else []
+        left = doc.get(_LEFT_CORE_KEY)
+        done = set(own) | ({str(n) for n in left} if isinstance(left, list) else set())
+        held, in_use = [], []
+        for name in names:
+            if name in done or (home / "plugins" / name).exists() or (home / "plugins" / name).is_symlink():
+                continue
+            rows = [row for row in LEFT_CORE if row.plugin == name]
+            if any(feature_in_use(row, home, process_env=(home == DATA)) for row in rows):
+                in_use.append(name)
+                continue
+            held.append(name)
+        st = cfg.stat()
+        if held:
+            if _INSTALLED_KEY in doc and not isinstance(doc.get(_INSTALLED_KEY), list):
+                raise RuntimeError(_INSTALLED_KEY + " is not a list")
+            try:
+                write_config_key(cfg, _INSTALLED_KEY, sorted(set(own) | set(held)))
+            finally:
+                os.chown(cfg, st.st_uid, st.st_gid)
+                os.chmod(cfg, stat.S_IMODE(st.st_mode))
+        write_private(stamp, stamp_text, st.st_uid, st.st_gid, 0o600)
+        log("%s: held %s; in use: %s" % (home, ",".join(held) or "-", ",".join(in_use) or "-"))
+    except Exception as error:  # one bad home never stops the others or the start
+        failed += 1
+        # Only our own messages: a parser error can quote a line of config.yaml (keys, tokens).
+        detail = ": " + str(error)[:200] if type(error) is RuntimeError else ""
+        log("%s: not done (%s%s)" % (home, type(error).__name__, detail))
+for home in homes:
+    try:
+        owner = (home / "config.yaml").stat()
+        give_back(home, before[home], owner.st_uid, owner.st_gid)
+    except Exception as error:
+        failed += 1
+        log("%s: could not hand new files back (%s)" % (home, type(error).__name__))
+sys.exit(1 if failed else 0)
+PY
+exit 0

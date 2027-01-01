@@ -102,6 +102,10 @@ def run(phase):
             for name, expected in state["secrets"].items():
                 check("identity " + name, digest(data / "secrets" / name) == expected)
             check("Supervisor options survive", json.loads((data / "options.json").read_text()) == state["options"])
+            # 0.1.25 phase 1: cont-init.d/004-woow-hold-defaults keeps upstream from installing the
+            # 1.x default plugins on a home that does not use them (the synthetic home does not).
+            for name in ("google", "qqbot", "weixin"):
+                check("1.x default plugin not installed: " + name, not (home / "plugins" / name).exists())
             health = api("/api/health")
             check("dashboard JSON health", isinstance(health, dict) and health.get("ok") is True and health.get("version") == "1.1.2" and health.get("commit") == "d8778557d325ba4ad5c7da02ec9717c7e7b72e66")
     except Exception as error:
