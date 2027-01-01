@@ -17,7 +17,7 @@
   <a href="https://github.com/WOOWTECH/Woow_ha_hermes_add_on/actions/workflows/publish-hermes-addon-images.yml"><img src="https://img.shields.io/github/actions/workflow/status/WOOWTECH/Woow_ha_hermes_add_on/publish-hermes-addon-images.yml?label=build" alt="Build"/></a>
   <img src="https://img.shields.io/badge/HA%20add--on-Supervisor-41BDF5?logo=home-assistant&logoColor=white" alt="Home Assistant Add-on"/>
   <img src="https://img.shields.io/badge/arch-amd64-lightgrey" alt="amd64"/>
-  <img src="https://img.shields.io/badge/Hermes%20Agent-v0.23.6-8A2BE2" alt="Hermes Agent v0.23.6"/>
+  <img src="https://img.shields.io/badge/Hermes%20Agent-v1.1.2-8A2BE2" alt="Hermes Agent v1.1.2"/>
 </p>
 
 <p align="center">
