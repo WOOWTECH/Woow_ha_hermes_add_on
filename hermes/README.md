@@ -184,7 +184,7 @@ https://github.com/WOOWTECH/Woow_HA_App_Store
 - **Skills**：內建與自訂 skill，並可從 skill hub 安裝。
 - **OpenAI 相容 API**：`/v1/chat/completions`、`/v1/responses`，支援串流。
 - **Webhook**：外部服務（GitHub、GitLab 等）以 HMAC 簽章觸發 agent。
-- **Agent Connect（Paseo）遠端對話**（0.1.11 起）：在 Plugins 安裝 `WOOWTECH/hermes-paseo-plugin`（建議 `v0.1.5-rc.6`，commit 見 `vendor/paseo/PROVENANCE.json`），啟用後開啟三種部署目標的配對導引；通常不需要重載，必要時可直接在 Dashboard 重載。首次使用會下載固定的 Paseo runtime `0.11.2-r5-fbfb05455059`（需要 1.5 GiB 可用空間），模型帳號仍在 Hermes 設定。完整步驟見 [DOCS](DOCS.md#paseo-remote-plugin-ha-ingress)。
+- **Agent Connect（Paseo）遠端對話**（0.1.11 起）：在 Plugins 安裝 `WOOWTECH/hermes-paseo-plugin`（建議 `v0.1.5-rc.7`，commit 見 `vendor/paseo/PROVENANCE.json`，目前仍是尚未打 tag 的候選），啟用後開啟三種部署目標的配對導引；通常不需要重載，必要時可直接在 Dashboard 重載。首次使用會下載固定的 Paseo runtime `0.11.2-r6-5f7513d7a894`（需要 1.5 GiB 可用空間），模型帳號仍在 Hermes 設定。完整步驟見 [DOCS](DOCS.md#paseo-remote-plugin-ha-ingress)。
 
 本 add-on 直接以 Nous Research 官方 `nousresearch/hermes-agent:v1.1.2` 映像為基底；[Dockerfile](Dockerfile) 將來源固定至上游 index digest `sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312`。工具精簡與封裝流程承襲 [Woow_podman_hermes](https://github.com/WOOWTECH/Woow_podman_hermes) 的 `slim` 設計，再加入 Home Assistant add-on 與 HA Ingress 所需的轉接層。
 
@@ -361,9 +361,9 @@ MCP 伺服器的 OAuth 登入完成後，瀏覽器會被導回 **儀表板公開
 
 | 元件 | 版本 |
 |---|---|
-| Hermes Agent（`nousresearch/hermes-agent`，以 digest 固定） | v0.23.6（stable，2026-12-02 發布） |
-| ddgs（DuckDuckGo 搜尋） | 9.16.0 |
-| browser_exec / Chromium | 上游 0.23.6 內附及固定 |
+| Hermes Agent（`nousresearch/hermes-agent`，以 digest 固定） | v1.1.2（上游 commit `d8778557`） |
+| ddgs（DuckDuckGo 搜尋） | 9.16.1（底映像內附，以雜湊固定） |
+| browser_exec / Chromium | 上游 v1.1.2 內附及固定 |
 | OfficeCLI | v1.0.135 |
 | superpowers skills（`obra/superpowers`） | `b36e0829` |
 | nginx + njs、tmux、jq | Debian 13 套件 |
