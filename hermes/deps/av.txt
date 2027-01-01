@@ -1,0 +1,8 @@
+# 0.1.25: PyAV 19.1.0 (bundled FFmpeg 9.1) replaces the base's av 18.1.1 (bundled FFmpeg 8.1.3, 15
+# Critical/High FFmpeg vulnerabilities fixed in 9.1). Installed into the venv by the Dockerfile,
+# hash-checked, without dependency resolution (PyAV has no run-time dependencies); faster-whisper,
+# its only user, needs patches/faster-whisper-av19.py. Wheel: cp312-abi3 manylinux_2_28 x86_64 from
+# https://pypi.org/pypi/av/19.1.0/json (amd64 only). 19.1.0 (2026-12-12, FFmpeg 9.1 from pyav-ffmpeg 9.1-2),
+# not 19.2.0: the base's uv policy (pyproject exclude-newer = "3 days") refuses a newer upload.
+# Drop with that patch once the base has av >= 19.1.
+av==19.1.0 --hash=sha256:11b038fd6a842030fb7d2bc9bb43c1fe3fe57009f98fe7c9ac9a5c26e1c4c190

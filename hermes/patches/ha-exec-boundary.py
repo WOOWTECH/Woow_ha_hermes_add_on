@@ -14,11 +14,11 @@ from pathlib import Path
 CLEAR = "# woow: HA bootstrap tokens must not cross an agent exec boundary\nunset SUPERVISOR_TOKEN HASSIO_TOKEN\n"
 SPECS = {
     "hermes-exec-shim.sh": (
-        "57637e73c8db76aa84a38e4a2edb1b155bfd86a2e89a8d4c38c4546ee1175985",
+        "5d32fd865c5647b770b6a7e69dbaa81371b669e1830f6631bcf497409cc6eac3",
         ("set -e\n",),
     ),
     "main-wrapper.sh": (
-        "9aa0d6e3d3d08ed14b9a7a48fe7cca0535ec614472cc3fc752eb4772e2beb745",
+        "09b57fd680a3b75fc6701d861ce3f25de970aa7f6fc0ae623fd5aecd94aa0de4",
         # Clear before the helper exec AND after it rehydrates the environment.
         ("set -e\n", "unset HERMES_MAIN_WRAPPER_ENV_READY\n"),
     ),

@@ -56,12 +56,17 @@ def capture(request):
     return httpx.Response(200, headers={'content-type': 'application/json'}, stream=httpx.ByteStream(b'{"ok": true}'))
 
 
-async def saved_connection(state, connection_id, rejected=None):
+async def saved_connection(state, connection_id, rejected=None, background=False, actor_token=''):
+    # Same signature as core's relay._resolve (1.1.2 added background and actor_token);
+    # checked below so a future signature change fails here instead of hiding the test.
     return reach.Target(connection_id=connection_id, label='remote gateway',
                         base_url='http://remote-gateway.invalid:9119',
                         headers={'Authorization': 'Bearer saved-credential'})
 
 
+import inspect
+assert list(inspect.signature(relay._resolve).parameters) == list(inspect.signature(saved_connection).parameters), \
+    inspect.signature(relay._resolve)
 relay._resolve = saved_connection
 relay.relay_client = lambda state: httpx.AsyncClient(transport=httpx.MockTransport(capture))
 

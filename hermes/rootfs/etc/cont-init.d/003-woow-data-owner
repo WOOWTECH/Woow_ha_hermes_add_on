@@ -1,0 +1,28 @@
+#!/command/with-contenv bash
+# shellcheck shell=bash
+# HA add-on only: before 004-woow-hold-defaults, give a root-owned /opt/data back to hermes.
+#
+# 004-woow-hold-defaults is one file shared byte for byte with the Podman image and the k3s chart.
+# It runs as the owner of the data directory. On Home Assistant /opt/data is the addon_config
+# mount: the Supervisor creates it as root on a new install and extracts it as root on a backup
+# restore, so the shared hook would run as root there and leave root-owned files (a seeded
+# config.yaml, config.yaml.lock, backups/config/, the home skeleton) until stage2 repairs them, and
+# on a restored volume hermes could not write a root-owned config.yaml at all.
+#
+# So, only when /opt/data itself or its config.yaml is owned by root, this runs the same repair
+# stage2 runs moments later (/opt/woow/restore_ownership.py, called from the add-on's stage2 hook:
+# the whole addon_config volume to hermes, no symlinks, no nested mounts, no hardlinked files).
+# Every other start does nothing. Never fails the boot: if the repair cannot run, 004 runs as root
+# and stage2 repairs ownership as before.
+data=${WOOW_HOLD_DEFAULTS_DATA:-/opt/data}   # overrides only for test/test-hold-defaults.py
+me=woow-data-owner
+[[ $(id -u) == 0 && -d $data && ! -L $data ]] || exit 0
+if [[ $(stat -c %u "$data" 2>/dev/null) != 0 ]]; then
+    [[ -f $data/config.yaml && ! -L $data/config.yaml && $(stat -c %u "$data/config.yaml" 2>/dev/null) == 0 ]] || exit 0
+fi
+if out=$("${WOOW_HOLD_DEFAULTS_PYTHON:-/opt/hermes/.venv/bin/python}" -I /opt/woow/restore_ownership.py --root "$data" 2>&1); then
+    echo "[$me] $data was owned by root (new install or restore): ${out##*] }"
+else
+    echo "[$me] could not hand $data to hermes ($(tail -n 1 <<<"$out" | cut -c1-120)); 004 runs as root, stage2 repairs it" >&2
+fi
+exit 0

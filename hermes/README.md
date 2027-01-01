@@ -4,6 +4,36 @@
 
 儀表板與聊天終端機放進 HA 側邊欄，功能與區網 port 完全一致；OpenAI 相容 API 與 Webhook 開在區網 port，可由同一台 HA 上的 Cloudflared add-on 建立 HTTPS 對外網址。
 
+## 升級至 0.1.25（Hermes 1.1.2，第一階段）
+
+Hermes 核心從 0.23.6 升到上游 **1.1.2**。這是第一階段：**介面不變**，側邊欄和 9119 仍是原本的
+Dashboard（上游已標示淘汰、但沒寫哪一版移除），還不換成 1.x 的 Webapp。
+
+- **上游 1.0.1 的 Dashboard 安全修正已內含在 1.1.2**，0.1.24 的補丁拿掉了；其他自家補丁都對 1.1.2
+  重新核對雜湊。
+- **1.x 第一次啟動會寫五個預設值，只寫還沒有值的**（會員之後自己改的會保留）：Dashboard 對話照舊
+  （`dashboard.sessions: legacy`）、不在每次回覆後多問一次「建議下一句」、不主動排程、goals 上限 20 輪、
+  外掛不自動更新。
+- **1.x 新的上游預設插件第一階段不自動安裝**：上游 1.x 每個 home 第一次啟動會從 GitHub 裝並啟用
+  `google`（Gemini）、`qqbot`、`weixin`。新的開機腳本 `cont-init.d/004-woow-hold-defaults` 在上游
+  `01-hermes-setup` 之前，把這三個記進上游自己的帳本 `_default_plugins_installed`，上游就不會裝。
+  已經在用的（模型供應商是 Gemini，或設了 QQ Bot／微信金鑰）不擋，照上游遷移裝上，功能不會消失；
+  已經裝上的不會被停用（要停用：`hermes plugins disable <名字>`，不刪資料）。
+  `hermes-mobile-app-connector`（0.23.6 起就是預設）、Agent Connect、會員自己裝的插件都不受影響；
+  要用被擋的插件請執行 `hermes plugins install <名字>`。每個 home 只判斷一次：之後才設 QQ／微信金鑰
+  或改用 Gemini，也不會自動裝，要自己 `hermes plugins install <名字>`。已知缺口：add-on 執行中新建的
+  profile 仍會被上游裝上這三個。這支腳本和 Podman、k3s 用同一份檔案；HA 另有 `003-woow-data-owner`，
+  在 `/opt/data` 是 root 擁有時（新安裝、HA 備份還原）先把擁有者交還 hermes。
+- **HA 側邊欄回正常 JSON**：1.x 會壓縮 API 回應，Ingress 這條路改成要未壓縮的。
+- **網頁搜尋套件**：1.1.2 底已內含 ddgs 9.16.1、primp 2.0.2，照這些版本固定並核對雜湊。
+- **資料**：第一次啟動 Hermes 會自動升級 `config.yaml` 和 `state.db`，升上去就不能在同一份資料退回
+  0.23.6。**更新前請先做一份此附加元件的備份**，要退回時還原那份備份並裝回 0.1.24。
+
+Agent Connect 插件改為建議 `v0.1.5-rc.7`（commit 見
+[`vendor/paseo/PROVENANCE.json`](vendor/paseo/PROVENANCE.json)，目前仍是尚未打 tag 的候選），Paseo runtime
+`0.11.2-r6-5f7513d7a894`（`ws` 8.23.4，修 rc.6 runtime 的 `ws` 安全公告）。四個主機檔與 rc.5／rc.6 相同。
+更新既有插件時 `/opt/data` 要有至少 1.5 GiB 可用。
+
 ## 升級至 0.1.24（Hermes 0.23.6）
 
 這版只帶一個安全修正，功能、選項、port 都沒變：
@@ -164,9 +194,9 @@ https://github.com/WOOWTECH/Woow_HA_App_Store
 - **Skills**：內建與自訂 skill，並可從 skill hub 安裝。
 - **OpenAI 相容 API**：`/v1/chat/completions`、`/v1/responses`，支援串流。
 - **Webhook**：外部服務（GitHub、GitLab 等）以 HMAC 簽章觸發 agent。
-- **Agent Connect（Paseo）遠端對話**（0.1.11 起）：在 Plugins 安裝 `WOOWTECH/hermes-paseo-plugin`（建議 `v0.1.5-rc.6`，commit 見 `vendor/paseo/PROVENANCE.json`），啟用後開啟三種部署目標的配對導引；通常不需要重載，必要時可直接在 Dashboard 重載。首次使用會下載固定的 Paseo runtime `0.11.2-r5-fbfb05455059`（需要 1.5 GiB 可用空間），模型帳號仍在 Hermes 設定。完整步驟見 [DOCS](DOCS.md#paseo-remote-plugin-ha-ingress)。
+- **Agent Connect（Paseo）遠端對話**（0.1.11 起）：在 Plugins 安裝 `WOOWTECH/hermes-paseo-plugin`（建議 `v0.1.5-rc.7`，commit 見 `vendor/paseo/PROVENANCE.json`，目前仍是尚未打 tag 的候選），啟用後開啟三種部署目標的配對導引；通常不需要重載，必要時可直接在 Dashboard 重載。首次使用會下載固定的 Paseo runtime `0.11.2-r6-5f7513d7a894`（需要 1.5 GiB 可用空間），模型帳號仍在 Hermes 設定。完整步驟見 [DOCS](DOCS.md#paseo-remote-plugin-ha-ingress)。
 
-本 add-on 直接以 Nous Research 官方 `nousresearch/hermes-agent:v0.23.6` 映像為基底；[Dockerfile](Dockerfile) 將來源固定至上游 index digest `sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`。工具精簡與封裝流程承襲 [Woow_podman_hermes](https://github.com/WOOWTECH/Woow_podman_hermes) 的 `slim` 設計，再加入 Home Assistant add-on 與 HA Ingress 所需的轉接層。
+本 add-on 直接以 Nous Research 官方 `nousresearch/hermes-agent:v1.1.2` 映像為基底；[Dockerfile](Dockerfile) 將來源固定至上游 index digest `sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312`。工具精簡與封裝流程承襲 [Woow_podman_hermes](https://github.com/WOOWTECH/Woow_podman_hermes) 的 `slim` 設計，再加入 Home Assistant add-on 與 HA Ingress 所需的轉接層。
 
 ---
 
@@ -341,9 +371,9 @@ MCP 伺服器的 OAuth 登入完成後，瀏覽器會被導回 **儀表板公開
 
 | 元件 | 版本 |
 |---|---|
-| Hermes Agent（`nousresearch/hermes-agent`，以 digest 固定） | v0.23.6（stable，2026-12-02 發布） |
-| ddgs（DuckDuckGo 搜尋） | 9.16.0 |
-| browser_exec / Chromium | 上游 0.23.6 內附及固定 |
+| Hermes Agent（`nousresearch/hermes-agent`，以 digest 固定） | v1.1.2（上游 commit `d8778557`） |
+| ddgs（DuckDuckGo 搜尋） | 9.16.1（底映像內附，以雜湊固定） |
+| browser_exec / Chromium | 上游 v1.1.2 內附及固定 |
 | OfficeCLI | v1.0.135 |
 | superpowers skills（`obra/superpowers`） | `b36e0829` |
 | nginx + njs、tmux、jq | Debian 13 套件 |

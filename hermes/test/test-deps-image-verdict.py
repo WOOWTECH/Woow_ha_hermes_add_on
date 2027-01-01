@@ -127,7 +127,7 @@ def fake_docker(worker_rc, worker_out):
         if "_search_worker.py" in joined:
             return subprocess.CompletedProcess(args, worker_rc, worker_out, "")
         if "check-deps.py" in joined:
-            return subprocess.CompletedProcess(args, 0, "ok: click 8.5.0, ddgs 9.16.0, lxml 6.1.3, primp 2.0.2\n", "")
+            return subprocess.CompletedProcess(args, 0, "ok: click 8.5.1, ddgs 9.16.1, lxml 6.2.1, primp 2.0.2\n", "")
         if "/bin/bash" in args:
             return subprocess.CompletedProcess(args, 0, "Usage: ddgs [OPTIONS] COMMAND [ARGS]...\n", "")
         if "du -sb" in joined:

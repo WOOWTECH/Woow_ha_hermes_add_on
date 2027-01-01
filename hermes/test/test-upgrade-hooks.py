@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise hook HTTP/cookie/report behavior without a database or dependencies."""
+import hashlib
 import http.server
 import json
 import os
@@ -56,8 +57,8 @@ class UpgradeHooks(unittest.TestCase):
                 if self.path == "/api/auth/me":
                     return self.reply(200, owner.identity)
                 if self.path == "/api/health":
-                    return self.reply(200, {"ok": True, "version": "0.23.6",
-                                            "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141"})
+                    return self.reply(200, {"ok": True, "version": "1.1.2",
+                                            "commit": "d8778557d325ba4ad5c7da02ec9717c7e7b72e66"})
                 sid = self.path.split("/")[3].split("?")[0]
                 row = owner.sessions.get(sid)
                 self.reply(200 if row else 404, row or {"detail": "Not found"})
@@ -138,6 +139,77 @@ class UpgradeHooks(unittest.TestCase):
         self.assertEqual(self.hook("seed")[0], 0)
         self.sessions.clear()
         self.assertEqual(self.hook("verify")[0], 1)
+
+    def test_installed_1x_default_plugin_is_reported(self):
+        self.assertEqual(self.hook("seed")[0], 0)
+        (self.root / "home/plugins/qqbot").mkdir(parents=True)
+        code, report = self.hook("verify")
+        self.assertEqual(code, 1)
+        self.assertIn({"name": "1.x default plugin not installed: qqbot", "result": "fail"}, report["checks"])
+        self.assertIn({"name": "1.x default plugin not installed: google", "result": "pass"}, report["checks"])
+
+    def test_enabled_1x_default_plugin_is_reported(self):
+        self.assertEqual(self.hook("seed")[0], 0)
+        (self.root / "home/config.yaml").write_text(
+            "model:\n  default: x\nplugins:\n  disabled:\n  - qqbot\n  enabled:\n  - disk-cleanup\n  - weixin\n"
+            "  other: 1\nweixin: {}\n")
+        code, report = self.hook("verify")
+        self.assertEqual(code, 1)
+        self.assertIn({"name": "1.x default plugin not enabled: qqbot", "result": "pass"}, report["checks"])
+        self.assertIn({"name": "1.x default plugin not enabled: weixin", "result": "fail"}, report["checks"])
+
+
+# The shared 004 hook: byte for byte the same file as Woow_podman_hermes
+# container/rootfs/etc/cont-init.d/004-woow-hold-defaults and the k3s chart's
+# files/first-start/004-woow-hold-defaults. Change it in all three or in none.
+HOLD_DEFAULTS_SHA256 = "2457915961e3cbf3677bc9fbf082a7e8ecdf0dd1f7a463d890415a150a58e039"
+
+
+class HoldDefaultsHook(unittest.TestCase):
+    """0.1.25: the hook that holds the 1.x default plugins runs after the options and before stage2."""
+
+    def test_runs_between_options_and_upstream_setup(self):
+        hooks = sorted(p.name for p in (ADDON / "rootfs/etc/cont-init.d").iterdir())
+        self.assertIn("003-woow-data-owner", hooks)
+        self.assertIn("004-woow-hold-defaults", hooks)
+        # s6 runs cont-init.d in byte order; 01-hermes-setup comes from the base image.
+        order = sorted(hooks + ["01-hermes-setup"])
+        self.assertLess(order.index("00-woow-options"), order.index("003-woow-data-owner"))
+        self.assertLess(order.index("003-woow-data-owner"), order.index("004-woow-hold-defaults"))
+        self.assertLess(order.index("004-woow-hold-defaults"), order.index("01-hermes-setup"))
+
+    def test_shared_hook_is_the_canonical_file(self):
+        data = (ADDON / "rootfs/etc/cont-init.d/004-woow-hold-defaults").read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), HOLD_DEFAULTS_SHA256)
+
+    def test_ha_owner_hook_uses_the_stage2_repair(self):
+        text = (ADDON / "rootfs/etc/cont-init.d/003-woow-data-owner").read_text()
+        self.assertTrue(text.startswith("#!/command/with-contenv bash\n"))
+        self.assertIn("/opt/woow/restore_ownership.py --root", text)
+        self.assertTrue((ADDON / "rootfs/opt/woow/restore_ownership.py").is_file())
+
+    def test_image_makes_it_executable_and_checks_it(self):
+        dockerfile = (ADDON / "Dockerfile").read_text()
+        chmod = dockerfile[dockerfile.index("RUN chmod 0755 /etc/cont-init.d/"):]
+        chmod = chmod[:chmod.index("\n\n")]
+        for hook in ("003-woow-data-owner", "004-woow-hold-defaults"):
+            self.assertIn("/etc/cont-init.d/" + hook, chmod)
+            self.assertIn("bash -n /etc/cont-init.d/" + hook, dockerfile)
+
+    def test_hook_holds_exactly_the_three_and_keeps_the_off_switch(self):
+        text = (ADDON / "rootfs/etc/cont-init.d/004-woow-hold-defaults").read_text()
+        self.assertTrue(text.startswith("#!/command/with-contenv bash\n"))
+        self.assertIn("names=${WOOW_HOLD_DEFAULT_PLUGINS-google qqbot weixin}", text)
+        self.assertIn("if [[ $names == off ]]", text)
+        self.assertIn("feature_in_use(", text)
+        body = text[text.index("<<'PY'"):text.index("\nPY\n")]
+        self.assertNotIn("hermes-mobile-app-connector", body)  # a default since 0.23.6: not held
+        for untouched in ("plugins.enabled", "plugins.disabled", "allow_lazy_installs"):
+            self.assertNotIn("write_config_key(cfg, \"" + untouched, text)
+
+    def test_ci_runs_the_image_test(self):
+        workflow = (ADDON.parent / ".github/workflows/publish-hermes-addon-images.yml").read_text()
+        self.assertIn("test/test-hold-defaults.py", workflow)
 
 
 if __name__ == "__main__":
