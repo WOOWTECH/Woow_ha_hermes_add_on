@@ -26,6 +26,11 @@ RUN apt-get update \
            /opt/hermes/skills/media/songsee /opt/hermes/skills/media/spotify \
            /opt/hermes/skills/media/youtube-content /opt/hermes/skills/smart-home/openhue
 
+# 0.1.25: PyAV 19.1.0 (bundled FFmpeg 9.1) replaces the base's av 18.1.1 (bundled FFmpeg 8.1.3, 15
+# Critical/High CVEs fixed in 9.1), pinned in deps/av.txt. uv replaces it in the venv and `uv cache clean`
+# drops the copy unpacked in upstream's uv cache; the check proves one av and one libavcodec are left
+# under /opt/hermes (the scanner reads both places). patches/faster-whisper-av19.py keeps local
+# speech-to-text working on it. The ffmpeg/ffprobe commands (upstream's static 9.0.1) are not changed.
 # 0.1.23: ddgs (the default web search since 0.1.22) and primp, its HTTP client, at the versions and
 # wheels of the published 0.1.21 image, hash-checked and without dependency resolution (up to 0.1.22
 # only ddgs was pinned, so a rebuild took a newer primp). What else they need comes from the base
@@ -38,6 +43,10 @@ RUN SITE="$(/opt/hermes/.venv/bin/python3 -c 'import site; print(site.getsitepac
       --target="$SITE" -r /tmp/woow-deps/ddgs.txt \
  && /opt/hermes/.venv/bin/python3 -I /tmp/woow-deps/check-deps.py --forbid /root/.cache/uv \
  && /opt/hermes/.venv/bin/python3 -c 'from ddgs import DDGS' \
+ && "$UV" pip install --no-cache --no-deps --require-hashes --python /opt/hermes/.venv/bin/python3 -r /tmp/woow-deps/av.txt \
+ && /opt/hermes/.venv/bin/python3 -I -c 'import importlib.metadata as m, av; v = [d.version for d in m.distributions() if d.metadata["Name"].lower() == "av"]; assert v == ["19.1.0"] and av.ffmpeg_version_info == "9.1", (v, av.ffmpeg_version_info)' \
+ && "$UV" cache clean av --cache-dir /opt/hermes/uv-cache \
+ && test "$(find /opt/hermes -name 'libavcodec*.so*' | wc -l)" = 1 \
  && rm -rf /tmp/woow-deps
 
 RUN curl -fsSL --retry 5 -o /usr/local/bin/officecli \
@@ -67,6 +76,11 @@ RUN python3 /tmp/woow-own-patches/upstream-contract.py \
  && python3 /tmp/woow-own-patches/scoped-prompt-gc.py --check \
  && python3 /tmp/woow-own-patches/ha-exec-boundary.py --installed-shim /opt/hermes/bin/hermes \
  && python3 /tmp/woow-own-patches/ha-exec-boundary.py --check --installed-shim /opt/hermes/bin/hermes \
+ && /opt/hermes/.venv/bin/python3 -I /tmp/woow-own-patches/faster-whisper-av19.py \
+ && /opt/hermes/.venv/bin/python3 -I /tmp/woow-own-patches/faster-whisper-av19.py --check \
+ && ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=440:duration=2 -c:a libopus /tmp/woow-stt.ogg \
+ && /opt/hermes/.venv/bin/python3 -I -c 'from faster_whisper.audio import decode_audio; n = len(decode_audio("/tmp/woow-stt.ogg")); assert 31000 < n < 33000, n' \
+ && rm -f /tmp/woow-stt.ogg \
  && cmp /opt/hermes/bin/hermes /opt/hermes/docker/hermes-exec-shim.sh \
  && sha256sum /opt/hermes/bin/hermes /opt/hermes/docker/hermes-exec-shim.sh \
  && /bin/sh -n /opt/hermes/bin/hermes \
