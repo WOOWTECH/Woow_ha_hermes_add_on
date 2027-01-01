@@ -158,15 +158,19 @@ jobs:
       - name: Stop test (20 stops, WAL left and stop seconds)
         timeout-minutes: 30
         run: python3 hermes/test/test-stop-checkpoint-image.py ha-hermes-candidate:smoke --cycles 20
-      # 0.1.24: the upstream hermes-agent 1.0.1 Dashboard fix is in the image: both files have the
-      # reviewed patched SHA-256 (the patch script's --check, with the image's Python).
-      - name: Check the upstream 1.0.1 Dashboard fix in the image
+      # 0.1.25: Hermes v1.1.2 ships the hermes-agent 1.0.1 Dashboard fix itself (the 0.1.24
+      # backport is gone). The image is exactly upstream v1.1.2: install stamp, provenance marker
+      # and runtime version name the reviewed release and commit, and both Dashboard files are
+      # byte-for-byte upstream v1.1.2 (with the image's Python).
+      - name: Check the image is exactly upstream Hermes v1.1.2 (release, commit, Dashboard files)
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
             --user 10000:10000 --memory 256m --cpus 1 --pids-limit 32 \
-            -e PYTHONDONTWRITEBYTECODE=1 -v "${PWD}/hermes/patches:/p:ro" \
+            --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 \
+            -e PYTHONDONTWRITEBYTECODE=1 -e HOME=/tmp -e HERMES_HOME=/tmp/hermes-test-home \
+            -v "${PWD}/hermes/test:/t:ro" -v "${PWD}/hermes/Dockerfile:/d/Dockerfile:ro" \
             --entrypoint /opt/hermes/.venv/bin/python \
-            ha-hermes-candidate:smoke -I /p/upstream-1.0.1-dashboard.py --check
+            ha-hermes-candidate:smoke -I /t/check-upstream-release-image.py --dockerfile /d/Dockerfile
       - name: Check scoped prompt GC with the real image storage backend
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
