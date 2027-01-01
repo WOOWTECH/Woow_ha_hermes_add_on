@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""cont-init.d/004-woow-hold-defaults in the image (root, no network, homes under /tmp).
+"""cont-init.d/003-woow-data-owner + 004-woow-hold-defaults in the image (root, no network, homes under /tmp).
 
 The 1.x default plugins google, qqbot and weixin are recorded in `_default_plugins_installed`
 before stage2, so upstream's installer never installs them; a home that uses one keeps it.
+004 is the file shared byte for byte with the Podman image and the k3s chart; it runs as the
+owner of the data directory. 003 (HA only) first hands a root-owned addon_config volume to hermes.
 Run with the image's Python as root:
   docker run --rm --network none --user 0:0 -v "$PWD/hermes:/tests:ro" \
     --entrypoint /opt/hermes/.venv/bin/python IMAGE /tests/test/test-hold-defaults.py
@@ -19,6 +21,7 @@ import yaml
 
 ADDON = Path(__file__).resolve().parents[1]
 HOOK = ADDON / "rootfs/etc/cont-init.d/004-woow-hold-defaults"
+OWNER_HOOK = ADDON / "rootfs/etc/cont-init.d/003-woow-data-owner"
 PYTHON = "/opt/hermes/.venv/bin/python"
 EXAMPLE = Path("/opt/hermes/cli-config.yaml.example")
 HELD = ["google", "qqbot", "weixin"]
@@ -42,6 +45,8 @@ class HoldDefaults(unittest.TestCase):
         self.assertEqual(os.geteuid(), 0, "run as root, like cont-init")
         self.temp = tempfile.TemporaryDirectory(prefix="hold-defaults-")
         self.addCleanup(self.temp.cleanup)
+        # The shared hook drops to the owner of the data directory: it must be able to reach it.
+        os.chmod(self.temp.name, 0o755)
         self.data = Path(self.temp.name) / "data"
         self.data.mkdir(mode=0o755)
         os.chown(self.data, UID, GID)
@@ -61,24 +66,23 @@ class HoldDefaults(unittest.TestCase):
             os.chown(path / ".env", UID, GID)
         return cfg
 
-    def run_hook(self, **extra):
-        env = {"PATH": "/usr/bin:/bin", "WOOW_HOLD_DATA": str(self.data), "WOOW_HOLD_PYTHON": PYTHON}
+    def run_hook(self, hooks=(OWNER_HOOK, HOOK), **extra):
+        """Both hooks in boot order, as s6 runs cont-init.d."""
+        env = {"PATH": "/usr/bin:/bin", "WOOW_HOLD_DEFAULTS_DATA": str(self.data), "WOOW_HOLD_DEFAULTS_PYTHON": PYTHON}
         env.update(extra)
-        result = subprocess.run(["bash", str(HOOK)], env=env, text=True, capture_output=True, timeout=120)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        return result.stdout + result.stderr
+        out = ""
+        for hook in hooks:
+            result = subprocess.run(["bash", str(hook)], env=env, text=True, capture_output=True, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            out += result.stdout + result.stderr
+        return out
 
-    def assertOwnedByHermes(self, top=True):
-        # Root runs the hook with HERMES_HOME on the volume: nothing it leaves may be root's.
-        found = sorted(str(p.relative_to(self.data)) for p in self.data.rglob("*")
+    def assertOwnedByHermes(self):
+        # Root starts the hooks with HERMES_HOME on the volume: nothing they leave may be root's
+        # (config.yaml.lock, backups/config/, the home skeleton upstream's loaders create).
+        found = sorted(str(p.relative_to(self.data)) for p in [self.data, *self.data.rglob("*")]
                        if p.lstat().st_uid != UID)
         self.assertEqual(found, [])
-        if not top:
-            return
-        # No home skeleton (SOUL.md, logs, sessions, ...): stage2 makes it, as hermes, afterwards.
-        # Only the writer's own lock and last-good copy may appear besides the two files.
-        self.assertLessEqual({p.name for p in self.data.iterdir()},
-                             {".woow-default-hold-v1", "config.yaml", ".env", "config.yaml.lock", "backups"})
         self.assertIn("config.yaml", {p.name for p in self.data.iterdir()})
 
     def doc(self, home=None):
@@ -144,8 +148,7 @@ class HoldDefaults(unittest.TestCase):
         self.assertNotIn("qqbot", self.doc(prof)[KEY])
         self.assertTrue(set(HELD) <= set(self.doc(plain)[KEY]))
         self.assertTrue((prof / ".woow-default-hold-v1").is_file())
-        self.assertOwnedByHermes(top=False)
-        self.assertFalse((prof / "SOUL.md").exists())
+        self.assertOwnedByHermes()
 
     def test_installed_plugin_folder_is_left_alone(self):
         self.home(self.data)
@@ -178,6 +181,36 @@ class HoldDefaults(unittest.TestCase):
         self.assertFalse((self.data / ".woow-default-hold-v1").exists())
         self.assertIn("not done", out)
         self.assertNotIn("synthetic-private", out)
+
+    def test_root_owned_new_install_is_handed_to_hermes_first(self):
+        # HA Supervisor creates the addon_config directory as root on a new install.
+        os.chown(self.data, 0, 0)
+        out = self.run_hook()
+        self.assertIn("[woow-data-owner]", out)
+        self.assertEqual(self.doc()[KEY], HELD)
+        self.assertOwnedByHermes()
+
+    def test_root_owned_restored_volume_is_handed_to_hermes_first(self):
+        # A Supervisor backup restore extracts the volume as root: hermes could not write config.yaml.
+        self.home(self.data)
+        prof = self.data / "profiles" / "plain"
+        self.home(prof)
+        for path in [self.data, *self.data.rglob("*")]:
+            os.lchown(path, 0, 0)
+        (self.data / "config.yaml").chmod(0o600)
+        self.run_hook()
+        self.assertTrue(set(HELD) <= set(self.doc()[KEY]))
+        self.assertTrue(set(HELD) <= set(self.doc(prof)[KEY]))
+        self.assertOwnedByHermes()
+
+    def test_owner_hook_leaves_a_hermes_owned_volume_alone(self):
+        self.home(self.data)
+        other = self.data / "member-file"
+        other.write_text("x")
+        os.chown(other, 12345, 12345)
+        out = self.run_hook(hooks=(OWNER_HOOK,))
+        self.assertEqual(out, "")
+        self.assertEqual(other.stat().st_uid, 12345)
 
     def test_symlinked_config_is_refused(self):
         real = Path(self.temp.name) / "elsewhere.yaml"

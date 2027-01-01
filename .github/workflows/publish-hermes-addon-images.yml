@@ -193,10 +193,11 @@ jobs:
       # 0.1.25 phase 1: cont-init.d/004-woow-hold-defaults records google, qqbot and weixin in the
       # upstream default-plugin ledger before stage2, so upstream installs none of them; a home that
       # uses one (Gemini provider, QQ/Weixin credentials) keeps it. Root, no network, homes in /tmp.
+      # SETUID/SETGID: the shared hook drops to the owner of the data directory (setpriv).
       - name: Check the 1.x default plugins are held
         run: |
           docker run --rm --network none --read-only --user 0:0 \
-            --cap-drop ALL --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE \
+            --cap-drop ALL --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID \
             --security-opt no-new-privileges --memory 768m --cpus 1 --pids-limit 96 \
             --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 \
             -e PYTHONDONTWRITEBYTECODE=1 -v "${PWD}/hermes:/tests:ro" \

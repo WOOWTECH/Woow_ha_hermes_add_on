@@ -20,8 +20,10 @@ Dashboard（上游已標示淘汰、但沒寫哪一版移除），還不換成 1
   已經在用的（模型供應商是 Gemini，或設了 QQ Bot／微信金鑰）不擋，照上游遷移裝上，功能不會消失；
   已經裝上的不會被停用（要停用：`hermes plugins disable <名字>`，不刪資料）。
   `hermes-mobile-app-connector`（0.23.6 起就是預設）、Agent Connect、會員自己裝的插件都不受影響；
-  要用被擋的插件請執行 `hermes plugins install <名字>`。已知缺口：add-on 執行中新建的 profile
-  仍會被上游裝上這三個。
+  要用被擋的插件請執行 `hermes plugins install <名字>`。每個 home 只判斷一次：之後才設 QQ／微信金鑰
+  或改用 Gemini，也不會自動裝，要自己 `hermes plugins install <名字>`。已知缺口：add-on 執行中新建的
+  profile 仍會被上游裝上這三個。這支腳本和 Podman、k3s 用同一份檔案；HA 另有 `003-woow-data-owner`，
+  在 `/opt/data` 是 root 擁有時（新安裝、HA 備份還原）先把擁有者交還 hermes。
 - **HA 側邊欄回正常 JSON**：1.x 會壓縮 API 回應，Ingress 這條路改成要未壓縮的。
 - **網頁搜尋套件**：1.1.2 底已內含 ddgs 9.16.1、primp 2.0.2，照這些版本固定並核對雜湊。
 - **資料**：第一次啟動 Hermes 會自動升級 `config.yaml` 和 `state.db`，升上去就不能在同一份資料退回

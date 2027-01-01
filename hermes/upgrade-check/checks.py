@@ -17,6 +17,34 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def enabled_plugins(config):
+    """plugins.enabled of a config.yaml, standard library only (upstream writes block-style YAML)."""
+    names, in_plugins, in_enabled, enabled_indent = set(), False, False, 0
+    if not config.is_file():
+        return names
+    for line in config.read_text().splitlines():
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        if indent == 0:
+            in_plugins, in_enabled = text.startswith("plugins:"), False
+            continue
+        if not in_plugins:
+            continue
+        if text.startswith("enabled:"):
+            rest = text[len("enabled:"):].strip()
+            in_enabled, enabled_indent = not rest, indent
+            if rest.startswith("["):
+                names |= {n.strip().strip("'\"") for n in rest.strip("[]").split(",") if n.strip()}
+            continue
+        if in_enabled and text.startswith("- "):
+            names.add(text[2:].strip().strip("'\""))
+        elif in_enabled and indent <= enabled_indent:
+            in_enabled = False
+    return names
+
+
 def run(phase):
     os.umask(0o077)
     report_dir = Path(os.environ["REPORT_DIR"])
@@ -104,8 +132,10 @@ def run(phase):
             check("Supervisor options survive", json.loads((data / "options.json").read_text()) == state["options"])
             # 0.1.25 phase 1: cont-init.d/004-woow-hold-defaults keeps upstream from installing the
             # 1.x default plugins on a home that does not use them (the synthetic home does not).
+            enabled = enabled_plugins(home / "config.yaml")
             for name in ("google", "qqbot", "weixin"):
                 check("1.x default plugin not installed: " + name, not (home / "plugins" / name).exists())
+                check("1.x default plugin not enabled: " + name, name not in enabled)
             health = api("/api/health")
             check("dashboard JSON health", isinstance(health, dict) and health.get("ok") is True and health.get("version") == "1.1.2" and health.get("commit") == "d8778557d325ba4ad5c7da02ec9717c7e7b72e66")
     except Exception as error:
